@@ -46,6 +46,18 @@ Hooks can be skipped, so the PR template asks you to confirm that `composer chec
 
 See [docs/CONVENTIONS/testing.md](docs/CONVENTIONS/testing.md) for how to write tests.
 
+## Code style
+
+Beyond what Pint enforces:
+
+- **Precise types.** Docblock types record what the code guarantees: for example,
+  `non-empty-lowercase-string` for an event key and `positive-int` for a size limit. Larastan
+  (level 8, run by `composer check` and CI) holds every caller to them, so code can rely on
+  validated values without checking them again. Keep to the existing types, and type new code as
+  precisely as it can actually guarantee. Where a raw value enters (config, request input), narrow
+  it with a real check; never override a type with `@var` or `assert()`. Level 8 doesn't check
+  `mixed` values against these types, which is why the check belongs at that boundary.
+
 ## Pull requests
 
 - Write the failure and regression tests first, then the happy path, then the code.
@@ -83,7 +95,9 @@ a key:
    missing. A test fails if it doesn't match the stub.
 3. **The validation rule**, in `src/Config/ConfigValidator.php`: `rules()` for top-level keys,
    `eventRules()` for per-event keys. Reuse the existing rule helpers (`boolean()`, `integer()`,
-   `string()`, `implementing()` and so on) where one fits.
+   `string()`, `implementing()` and so on) where one fits. A key checked against a regular
+   expression gets its pattern in the `PATTERNS` constant, ending in `$/D`, and uses
+   `pattern('<name>', …)`.
 4. **The message**, `src/Config/ConfigMessages.php`, only if no existing message fits. Messages
    name the key and what it must be, never the value.
 5. **The coverage entry**, `tests/Feature/Config/ConfigCoverageTest.php`: the tests that prove

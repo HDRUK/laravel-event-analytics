@@ -36,15 +36,99 @@ The rules:
 | Sizes, limits and `config_version` | Whole numbers of 1 or more (`settings.cache_ttl`: 0 or more) |
 | `write_mode`, `channel` | Enum cases (`WriteMode::Sync`, `Channel::Server`), never strings |
 | Class names (`driver`, `user_resolver`, `sanitiser`) | A class implementing the named interface |
-| `subjects` | `null`, or a string-backed enum implementing `TrackableSubject` |
+| `subjects` | `null`, or a string-backed enum implementing `TrackableSubject` whose every case's `modelClass()` returns an existing Eloquent model class |
+| Event `subject_types` | Cases of the `subjects` enum (never strings, not even the backing value); empty while `subjects` is `null` |
 | Route `prefix` | Letters, digits, `_`, `-` and `/`; it may be empty |
 | Route `path` | Letters, digits, `_`, `-` and `/`; not empty |
 | Route `name` | Letters, digits, `_`, `-` and `.`; not empty |
 | Route `middleware`, event `routes` | Arrays of non-empty strings |
 | Schema `token` | `null` or any string (empty means the schema route answers 404) |
+| Event keys | `log_name.event`: two parts of 1 to 64 lowercase letters, digits or `_`, joined by one `.` |
 | Event entries | Arrays with a `schema` naming a `Schema` subclass; every other key is optional |
 
 `PennantTrackingGate` (or a subclass) as `global.driver` also needs `laravel/pennant` installed.
+
+Every case of the `subjects` enum is checked, including cases no event lists yet, so a broken
+case is found before an event starts using it. Each broken case is one problem naming the case
+(`subjects case TrackingSubject::Dataset …`), and each event listing broken cases is one more,
+naming the event and those cases, so you can see which events it affects.
+
+### Example
+
+A published config with these mistakes (the rest of the file is the stub's defaults):
+
+```php
+'global' => [
+    'tracking_enabled' => 'false',                // a string, not false
+    // …
+],
+// 'max_properties_bytes' => 2048,                // removed…
+'max_propertes_bytes' => 2048,                    // …and re-added with a typo
+'http' => [
+    'routes' => [
+        'tracked_events' => [
+            'path' => 'tracked events',           // a space
+            // …
+        ],
+    ],
+    // …
+],
+'subjects' => App\Enums\TrackingSubject::class,  // Dataset::modelClass() returns 'App\Models\Datset'
+'events' => [
+    'Datasets.viewed' => [                        // uppercase in the key
+        'schema' => Schemas\EmptySchema::class,
+        'channel' => 'interaction',               // a string, not Channel::Interaction
+    ],
+    'datasets.downloaded' => [
+        'schema' => Schemas\EmptySchema::class,
+        'subject_types' => ['dataset'],           // a string, not TrackingSubject::Dataset
+        'requires_login' => true,                 // not a per-event key
+    ],
+    'datasets.shared' => [
+        'schema' => Schemas\EmptySchema::class,
+        'subject_types' => [TrackingSubject::Dataset, TrackingSubject::User],
+    ],
+],
+```
+
+The first use of the package throws an `InvalidConfigException`, and logs one error line, with
+this message:
+
+```text
+Invalid event-analytics config: global.tracking_enabled must be true or false, and 6 more problems; run php artisan event-analytics:list --validate.
+```
+
+`--validate` then lists everything it finds. The problems, which stop tracking:
+
+```text
+global.tracking_enabled must be true or false.
+http.routes.tracked_events.path must be a non-empty string of letters, digits, _, - and / only.
+subjects case TrackingSubject::Dataset must return an existing Eloquent model class from modelClass().
+event "Datasets.viewed": the key must be log_name.event, each part 1 to 64 lowercase letters, digits or _.
+event "Datasets.viewed": channel must be a Channel case.
+event "datasets.downloaded": subject_types must be an array of TrackingSubject cases.
+event "datasets.shared": subject_types lists TrackingSubject::Dataset, whose modelClass() must return an existing Eloquent model class.
+```
+
+And the notices, which don't stop tracking but are easy to miss: the typo means the
+`max_properties_bytes` you set is ignored and the default is used instead.
+
+```text
+max_properties_bytes is missing: the package default is used.
+Unknown key max_propertes_bytes: it is ignored.
+event "datasets.downloaded": unknown key requires_login: it is ignored.
+```
+
+## Events
+
+The events in your published config are the full set the package tracks: they are never merged
+with the stub's defaults, so an event you delete is no longer tracked. An event key is split on
+its `.` into the activity log's `log_name` and `event`: `datasets.viewed` is logged with
+`log_name` `datasets` and `event` `viewed`.
+
+Each entry's `routes` lists route-name patterns, where `*` matches any characters, dots
+included: `datasets.*` matches `datasets.index` and `datasets.files.show`. A pattern without `*`
+matches that route name only.
 
 These never block tracking and are reported only by `--validate`:
 

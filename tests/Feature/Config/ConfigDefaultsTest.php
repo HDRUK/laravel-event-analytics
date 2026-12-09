@@ -71,4 +71,12 @@ final class ConfigDefaultsTest extends TestCase
 
         $this->assertSame([self::STUB_EVENT], array_keys(ConfigDefaults::read('events')));
     }
+
+    public function test_the_event_the_tests_use_is_one_of_the_stubs_default_events(): void
+    {
+        // Many tests change or delete STUB_EVENT's entry in the stub. If the defaults lose it, this
+        // fails first, with a clear reason, instead of those tests failing for an unclear one or
+        // passing without testing anything.
+        $this->assertArrayHasKey(self::STUB_EVENT, self::stub()['events']);
+    }
 }

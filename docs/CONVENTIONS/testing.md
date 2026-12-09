@@ -81,6 +81,8 @@ key as `events.*.<field>`, with the tests that prove changing it changes behavio
 
 - a key in `config/event-analytics.php` has no entry, or an entry names no key;
 - an entry names a test method that doesn't exist.
+- the stub's reference event entry and `EventDefinition`'s public properties (in snake_case,
+  except `key`, `logName` and `event`, which come from the event key) list different fields.
 
 While the package is being built, an entry may be `'pending'`. Once the build is complete,
 `PENDING_ALLOWED` is set to `false` and a pending entry fails. A new config key therefore needs

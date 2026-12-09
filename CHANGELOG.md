@@ -28,3 +28,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 - The `TrackingGate`, `EventSettingsRepository`, `ResolvesTrackingUser`, `SanitisesInput` and
   `TrackableSubject` contracts, with `ConfigTrackingGate`, `PennantTrackingGate` and the
   read-only `ConfigEventSettingsRepository`.
+- `EventRegistry`, built only from the published config's `events`, with `EventDefinition`
+  value objects, lookup by key, channel and route name (`*` patterns), and an
+  `UnknownEventException` for an unknown key.
+- Config validation of event keys (`log_name.event`), of `subject_types` (cases of the
+  `subjects` enum only) and of every `subjects` case's `modelClass()`.
