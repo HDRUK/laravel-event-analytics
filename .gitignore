@@ -1,0 +1,8 @@
+CLAUDE.md
+.claudeignore
+.claude/
+internal/
+composer.lock
+build/
+vendor/
+.phpunit.cache/
