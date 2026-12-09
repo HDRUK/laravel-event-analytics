@@ -73,6 +73,27 @@ repository is first set up, then on every pull request before it is merged, and 
 that is tagged for a release. Every CI job except the coverage report is a required status check
 on `main`.
 
+## Changing the config
+
+The config's shape is defined in a few places that must change together. To add, change or remove
+a key:
+
+1. **The stub**, `config/event-analytics.php`: the key, its default and a comment explaining it.
+2. **The default**, `src/Config/ConfigDefaults.php`: the value a project gets when the key is
+   missing. A test fails if it doesn't match the stub.
+3. **The validation rule**, in `src/Config/ConfigValidator.php`: `rules()` for top-level keys,
+   `eventRules()` for per-event keys. Reuse the existing rule helpers (`boolean()`, `integer()`,
+   `string()`, `implementing()` and so on) where one fits.
+4. **The message**, `src/Config/ConfigMessages.php`, only if no existing message fits. Messages
+   name the key and what it must be, never the value.
+5. **The coverage entry**, `tests/Feature/Config/ConfigCoverageTest.php`: the tests that prove
+   the key changes behaviour (see `docs/CONVENTIONS/testing.md`).
+6. **The docs**, `docs/SETUP/configuration.md`, if the key adds a new kind of rule.
+
+Any change to the stub also needs a new config version: raise `config_version` in the stub and
+`ConfigValidator::CONFIG_VERSION` together (a test fails when they differ), and add an
+"Upgrading: config changes" section to the CHANGELOG entry.
+
 ## Versioning and releases
 
 The package follows Semantic Versioning 2.0.0, released as annotated git tags
@@ -91,7 +112,8 @@ release.
    - PATCH for backward-compatible bug fixes. A security fix may tighten validation in a PATCH,
      listed under **Security**.
 2. **Write the CHANGELOG entry**, including "Upgrading: config changes" when the config stub
-   changed (and bump `config_version` in the stub), and "Upgrading: breaking changes" for a MAJOR.
+   changed (and raise `config_version` in the stub and `ConfigValidator::CONFIG_VERSION`), and
+   "Upgrading: breaking changes" for a MAJOR.
 3. **Check CI is green** on the commit to be released.
 4. **Tag it**: an annotated tag `vX.Y.Z` on `main`. Pre-releases use tags such as
    `v2.0.0-beta.1`.

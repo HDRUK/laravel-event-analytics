@@ -19,3 +19,12 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   `TrackStatus`, `TrackReason` and `ReferralDestination` enums.
 - Quality gates: Pint, Larastan level 8, PHPUnit, Infection, the raw-SQL check, the URL report,
   `composer check` and GitHub Actions CI.
+- Config validation: the published config is validated on first use, once per process. An
+  unpublished or invalid config makes every use throw an `InvalidConfigException` naming the
+  key, and the first failure logs one error line. Values are never included in messages.
+- Missing config keys take the package defaults; unknown keys are ignored.
+- The tracked-events and schema routes, registered from the `http.routes` keys when the config
+  is published and those keys are valid. Both answer 404 until their endpoints are built.
+- The `TrackingGate`, `EventSettingsRepository`, `ResolvesTrackingUser`, `SanitisesInput` and
+  `TrackableSubject` contracts, with `ConfigTrackingGate`, `PennantTrackingGate` and the
+  read-only `ConfigEventSettingsRepository`.
