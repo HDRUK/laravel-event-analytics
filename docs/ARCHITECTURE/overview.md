@@ -6,9 +6,14 @@ follows.
 ## Components
 
 ```text
+POST tracked_events
+  └─ EnsureTrackingEnabled ─► your route middleware ─► TrackedEventController
+       (off: the undefined-route 404)                     │ size, user, rate limit, envelope,
+                                                          │ requires_auth, subject, ability
+                                                          ▼
 server code ──► EventTracker (facade: EventAnalytics)
                  │  1. config valid?           ConfigValidator
-                 │  2. tracking on?            activitylog.enabled, TrackingGate
+                 │  2. tracking on?            Spatie's logging, TrackingGate
                  │  3. event registered?       EventRegistry
                  │  4. event enabled?          EventSettingsRepository
                  │  5. properties valid?       the event's Schema (and a verb's subject)
@@ -31,6 +36,12 @@ server code ──► EventTracker (facade: EventAnalytics)
 | `Contracts\EventSettingsRepository` | Per-event overrides of `enabled` and `track_causer`. |
 | `Contracts\ResolvesTrackingUser` | Finds the user for a request; `Auth\DefaultTrackingUserResolver` reads the guard in `http.guard`. |
 | `Schemas\Schema` | Each event's property rules. |
+| `Http\Middleware\EnsureTrackingEnabled` | First on both routes: answers an undefined route's 404 while tracking is off or the config is invalid. |
+| `Http\Controllers\TrackedEventController` | The tracked-events endpoint (`httpTrack()`). Runs the request checks, then `track()` with the user it resolved as the causer. See [the HTTP endpoint](#the-http-endpoint). |
+| `Http\Controllers\SchemaController` | The schema route (`exportedSchemas()`). |
+| `Http\Concerns\HandlesTrackedEventRequests` | What both controllers share: which events may be sent over HTTP, and reporting a tracking failure before answering an undefined route's 404. |
+| `Http\Requests\TrackedEventRequest` | The body's rules: `event`, `subject` and `properties`, and nothing else. A plain class, not a `FormRequest`, so nothing decodes the body before the size check. |
+| `Contracts\SanitisesInput` | Cleans untrusted strings before validation; `Security\DefaultInputSanitiser` by default (`http.sanitiser`). |
 
 ## Rules every path follows
 
@@ -80,6 +91,26 @@ never whether it is or what it holds.
   Track after the operation succeeds and outside the transaction, and every mode gives the same
   rows.
 
+## The HTTP endpoint
+
+`POST {prefix}/tracked_events` accepts `interaction` events only. The request checks, and why
+they run in that order, are in [Security](../CONVENTIONS/security.md#the-tracking-endpoint).
+
+| Status | When | Body |
+|---|---|---|
+| 201 | Written (`sync`) | `{"status":"written"}` |
+| 202 | Accepted (`defer` or `queue`) | `{"status":"accepted"}` |
+| 401 | The event has `requires_auth` and there is no user | Laravel's standard |
+| 403 | The event's `ability` failed and the body names no subject | Laravel's standard |
+| 404 | Tracking is off or the config is invalid; the user resolver, gate or settings repository threw; a `sync` write failed; the subject doesn't exist; or the `ability` failed for a subject. Always the router's 404 for an undefined route | Laravel's standard |
+| 413 | The body is over `http.max_body_bytes` | Laravel's standard |
+| 422 | Malformed JSON, JSON nested too deep or invalid UTF-8 (all on `body`); an unknown, switched-off or `server` event (the same message for all three); a bad `subject`; invalid properties; any other top-level key | Laravel's validation format |
+| 429 | Over `http.rate_limit_per_minute` | Laravel's standard, with `Retry-After` |
+
+A response never holds the activity ID, the reason a request was refused, or whether tracking
+is on. The 422 is the same in strict and non-strict mode, and an error that strict mode would
+throw from a server call gives the 404 instead. A request that ends in a 4xx stores nothing.
+
 ## Switch precedence
 
 The switches are checked before anything about the call's input, so an event that is switched
@@ -88,11 +119,17 @@ first, whatever the switches say.
 
 | Global tracking | Global attribution | Event `enabled` | Event `track_causer` | Result |
 |---|---|---|---|---|
-| off (or `activitylog.enabled` false) | any | any | any | `Skipped(disabled_globally)` |
+| off (or Spatie's logging off) | any | any | any | `Skipped(disabled_globally)` |
 | on | any | off | any | `Skipped(disabled_event)` |
 | on | off | on | any | row, no causer |
 | on | on | on | off | row, no causer |
 | on | on | on | on | row with the causer |
+
+Spatie's logging is off when `activitylog.enabled` is `false`, or after
+`activity()->disableLogging()`, which hosts often call in seeders and imports. Spatie won't write
+then anyway, so the package skips quietly rather than reporting a failed write. A deferred or
+queued write that finds Spatie's logging switched off after the call is reported as a write
+error: the row was expected.
 
 An event's `enabled` and `track_causer` are the settings repository's override if it has one,
 otherwise the config's value.
@@ -116,13 +153,14 @@ an Eloquent model. The resolver isn't called when attribution is off for the eve
 | The row can't be written (`sync`), or the job can't be dispatched (`queue`) | `Failed(write_error)` | reported | throws `TrackingFailedException` |
 | A deferred write fails | — (the call returned `Deferred`) | reported | reported: the response has gone, so there is no caller to throw to |
 | A queued job's write fails | — (the call returned `Queued`) | retried; only the third failure is reported, once, and the job then fails with that same exception | the same |
+| Any of the errors above, over HTTP | — | see [the HTTP endpoint](#the-http-endpoint) | the same: a 422 for bad input; a 404 for an invalid config, a driver error or a write error |
 
 Strict mode is `strict` in the config; `null` means on in the `local` and `testing`
 environments and off elsewhere.
 
 **Reports never carry values.** The package reports a `TrackingFailedException` holding only the
-event key, the status, the reason and the class of the exception that caused it, never the
-exception itself: a database error's message holds the SQL bindings, and a validation error can
+event key (none, when the endpoint fails before it reads the body), the status, the reason and
+the class of the exception that caused it, never the exception itself: a database error's message holds the SQL bindings, and a validation error can
 echo input. In strict mode, a `TrackingFailedException` chains its cause only in the `local` and
 `testing` environments, so forcing `strict` on in production never logs values either.
 

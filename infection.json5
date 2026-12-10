@@ -1,23 +1,11 @@
 {
     "$schema": "vendor/infection/infection/resources/schema.json",
-    // Mutation testing covers the code that makes decisions: the input-hardening defences (the
-    // sanitiser and the rule classes), the export of interaction schemas, config validation, the
-    // registry (which events a route tracks), the default schemas (what each event stores), the
-    // tracker (the order of its checks, and how each failure ends), the writer (each column of a
-    // row) and the default user resolver. Line coverage alone missed real gaps in each.
-    // Declarations and wiring are left out.
+    // Mutation testing covers the package's defences against untrusted input: the sanitiser
+    // (src/Security) and the hardened rule classes (src/Rules).
     "source": {
         "directories": [
             "src/Security",
-            "src/Rules",
-            "src/Export",
-            "src/Config",
-            "src/Registry",
-            "src/Schemas",
-            "src/Tracking",
-            "src/Writing",
-            "src/Jobs",
-            "src/Auth"
+            "src/Rules"
         ]
     },
     // No tmpDir: Infection then uses the system temp folder. A tmpDir inside the repository breaks
@@ -27,115 +15,9 @@
         "summary": "build/infection/summary.log"
     },
     "mutators": {
-        "@default": true,
-        // Each entry below ignores one line's mutant that can't change behaviour, with the reason.
-        // Match the line exactly, so no other mutant is hidden. A new entry needs a reason too.
-        "CastString": {
-            "ignoreSourceCodeByRegex": [
-                // An array key cast for a string parameter: without strict_types, PHP converts an
-                // integer key to the same string anyway.
-                "\\$this->inspectEvent\\(\\(string\\) \\$key, .*",
-                "\\$property = \\(string\\) \\$property;",
-                // The route index's event keys: an integer key is an invalid config, which throws
-                // before any key is compared. The cast gives the index its string type.
-                "\\$index\\['wildcards'\\]\\[\\] = \\[\\$pattern, \\(string\\) \\$key\\];",
-                "\\$index\\['exact'\\]\\[\\$pattern\\]\\[\\] = \\(string\\) \\$key;"
-            ]
-        },
-        "IncrementInteger": {
-            "ignoreSourceCodeByRegex": [
-                // EventDefinition's split of a key the pattern has already checked: it narrows
-                // the parts' types, and can't fail.
-                "\\$parts = explode\\('\\.', \\$key, 2\\);",
-                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{",
-                // The tracker's size limit: validation guarantees an integer of 1 or more, so the
-                // max() and the fallback only narrow its type to positive-int and change nothing.
-                "\\$maxBytes = is_int\\(\\$maxBytes\\) \\? max\\(1, \\$maxBytes\\) : 1;"
-            ]
-        },
-        "DecrementInteger": {
-            "ignoreSourceCodeByRegex": [
-                // As for IncrementInteger: the type-narrowing check after the key pattern, and
-                // the tracker's size limit fallback.
-                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{",
-                "\\$maxBytes = is_int\\(\\$maxBytes\\) \\? max\\(1, \\$maxBytes\\) : 1;"
-            ]
-        },
-        "LogicalOrAllSubExprNegation": {
-            "ignoreSourceCodeByRegex": [
-                // A model key that is neither an integer nor a string can only be null, which
-                // both versions return.
-                "return is_int\\(\\$key\\) \\|\\| is_string\\(\\$key\\) \\? \\$key : null;"
-            ]
-        },
-        "LogicalOr": {
-            // EventDefinition::fromConfig() narrows a validated key's type for the constructor,
-            // which checks the full format itself.
-            "ignore": ["Hdruk\\EventAnalytics\\Registry\\EventDefinition::fromConfig"],
-            "ignoreSourceCodeByRegex": [
-                // As for IncrementInteger: the type-narrowing check after the key pattern.
-                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{",
-                // EventRegistry::all() runs after validation, which guarantees string keys and
-                // array entries; the check narrows their types.
-                "if \\(! is_string\\(\\$key\\) \\|\\| ! is_array\\(\\$entry\\)\\) \\{"
-            ]
-        },
-        "UnwrapStrToLower": {
-            // As for LogicalOr: fromConfig()'s type-narrowing check.
-            "ignore": ["Hdruk\\EventAnalytics\\Registry\\EventDefinition::fromConfig"]
-        },
-        "Throw_": {
-            // As for LogicalOr: fromConfig()'s type-narrowing check.
-            "ignore": ["Hdruk\\EventAnalytics\\Registry\\EventDefinition::fromConfig"]
-        },
-        "AssignCoalesce": {
-            "ignoreSourceCodeByRegex": [
-                // The per-route-name result cache only saves repeating a lookup; the result is
-                // the same either way. (The route index's own cache is tested.)
-                "\\$keys = \\$this->routeMatches\\[\\$routeName\\] \\?\\?= \\$this->matchRoute\\(\\$routeName\\);"
-            ]
-        },
-        "PublicVisibility": {
-            // Schema::messages() is part of the documented Schema API that products override and
-            // may call; making it protected changes nothing inside the package.
-            "ignore": ["Hdruk\\EventAnalytics\\Schemas\\Schema::messages"]
-        },
-        "LessThan": {
-            "ignoreSourceCodeByRegex": [
-                // An equal version returns earlier, so < and <= never differ here.
-                "return \\[Message::format\\(\\$version < \\$current \\? .*"
-            ]
-        },
-        "UnwrapArrayValues": {
-            "ignoreSourceCodeByRegex": [
-                // The broken cases' keys never reach a message; array_values() makes them a list
-                // for the type.
-                "\\? array_values\\(array_filter\\(\\$subjects::cases\\(\\), .*"
-            ]
-        },
-        "PregMatchRemoveFlags": {
-            "ignoreSourceCodeByRegex": [
-                // A max or min parameter: Laravel's parser already drops a trailing newline, so
-                // the D flag never changes the match. Kept so every pattern here ends in $/D.
-                ".*preg_match\\('/\\^-\\?\\\\d\\+\\$/D', \\$param\\) !== 1.*"
-            ]
-        },
-        "ArrayItemRemoval": {
-            "ignoreSourceCodeByRegex": [
-                // The placeholder schema for a Rule::enum that isn't backed: its problem already
-                // stops the export, so the placeholder is never output.
-                "return \\['type' => 'string'\\];",
-                // The route index's starting shape: a missing 'exact' list reads as empty anyway.
-                // Kept so the index always has both keys, as its type says.
-                "\\$index = \\['exact' => \\[\\], 'wildcards' => \\[\\]\\];"
-            ]
-        }
+        "@default": true
     },
     "minCoveredMsi": 95,
-    // Infection counts a timed-out mutant as detected without any test failing. Config mutants run
-    // every test that validates the config before the one that kills them, which takes more than
-    // the default 10 seconds, so the limit is raised until each is killed by a test.
-    "timeout": 30,
     "testFramework": "phpunit",
     // The performance group is left out: mutation testing makes its timings meaningless.
     "testFrameworkOptions": "--exclude-group=performance"

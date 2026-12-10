@@ -129,6 +129,38 @@ The schema as a whole is `type: object` with `additionalProperties: false`.
 Rules are read as Laravel reads them, so `'required|string|max:64'` and
 `['required', 'string', 'max:64']` are the same.
 
+## Accepting events over HTTP
+
+Make an event `interaction` only when a front-end must send it; keep everything else `server`,
+the default. An `interaction` event can still be tracked by server code and middleware, so one
+action needs one key. But it is also accepted from **anyone** who can call
+`POST {prefix}/tracked_events` and passes its checks, and its name and property rules are
+listed for the front-end, so choose who may send it:
+
+```php
+'clicks.clicked_collection_link' => [
+    'schema' => \App\Tracking\Schemas\CollectionLinkSchema::class,
+    'channel' => Channel::Interaction,
+    'subject_types' => [TrackingSubject::Dataset],  // the subjects a request may name
+    'requires_auth' => true,                        // 401 without a user
+    'ability' => 'track-collection-click',          // a gate ability, given the subject
+],
+```
+
+- **`requires_auth`** turns away requests with no user. Leave it `false` for events anonymous
+  visitors send, such as page views.
+- **`ability`** names a gate ability (`Gate::define()` or a policy method) the user must pass. If
+  the request names a subject, the ability is given its record; a failure then answers 404, the
+  same as a missing record, so a caller can't find out which records exist.
+- **Allowing a subject over HTTP.** If the model is new, add a case to your `subjects` enum
+  (the class named in the config's `subjects`), with its `modelClass()`. Then list that case,
+  never a string, in the event's `subject_types`. A request names the subject by the case's
+  backing value and the record's route key, `{"type": "dataset", "id": 123}`, and the record is
+  looked up with the model's `resolveRouteBinding()`. A missing record answers 404.
+
+See [the tracking endpoint](../SETUP/configuration.md#the-tracking-endpoint) for each key, and
+[Security](security.md#check-order) for the order the checks run in.
+
 ## Tracking from server code
 
 Use the `EventAnalytics` facade, or inject `Hdruk\EventAnalytics\Tracking\EventTracker`: both

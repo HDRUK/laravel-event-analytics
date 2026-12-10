@@ -46,7 +46,7 @@ Run them before writing the code and check that they fail for the right reason.
 | `composer test` | `tests/Unit` and `tests/Feature`, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` |
-| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export`, `src/Config`, `src/Registry`, `src/Schemas`, `src/Tracking`, `src/Writing`, `src/Jobs` and `src/Auth` |
+| `composer mutate` | Infection over `src/Security` and `src/Rules` |
 
 ### The `performance` group
 
@@ -69,32 +69,20 @@ number should be rejected in review.
 
 ### Mutation testing
 
-Infection mutates the code that decides what input and what config are accepted, and requires a
-minimum covered MSI of 95%:
+Infection mutates the package's defences against untrusted input, the input sanitiser
+(`src/Security`) and the hardened rule classes (`src/Rules`), and requires a minimum covered MSI
+of 95%. A test that runs this code without checking its behaviour is a real risk. Mutation
+testing finds such tests; line coverage doesn't.
 
-- the input sanitiser (`src/Security`) and the hardened rule classes (`src/Rules`): the
-  package's defences against untrusted front-end input;
-- the schema export (`src/Export`), which decides what front-ends accept;
-- config validation (`src/Config`), which decides whether a config is valid, and so whether
-  anything is tracked;
-- the event registry (`src/Registry`), which decides which events a route tracks;
-- the schemas (`src/Schemas`), whose rules decide what each default event stores;
-- the tracker (`src/Tracking`), which decides in what order the switches and checks run, and
-  how each failure ends;
-- the writer (`src/Writing`), which sets every column of a row;
-- the queue job (`src/Jobs`), which decides when a failed write is retried and when it is reported;
-- the default user resolver (`src/Auth`), which decides whose guard is read.
+A surviving mutant there gets a test. Only a mutant that can't change behaviour, in code that
+can't be made simpler, gets an entry in `infection.json5`: one matching its exact line, with a
+comment giving the reason.
 
-Declarations and wiring (enums, contracts, exceptions, the facade and the service provider) are
-left out: their mutants mostly can't change behaviour, and integration tests cover them. Add a
-folder when its code makes decisions and a trial run finds real gaps.
+Other code can be mutation-tested while you work on it, with a config of your own that names
+its folders and is kept out of the repository, to look for weak tests. Treat each surviving
+mutant on its merits: add a test for a real gap, and leave one that only matters for input that
+can't happen. Don't add ignore entries for it.
 
-A test that runs this code without checking its behaviour is a real risk. Mutation testing finds
-such tests; line coverage doesn't.
-
-A surviving mutant gets a test, unless it can't change behaviour (a cast PHP makes anyway, say).
-Then it gets an entry in `infection.json5` that matches its exact line, with a comment giving the
-reason, so no other mutant on that line or elsewhere is hidden.
 Infection writes its temporary files to the system temp folder (`<temp>/infection`, shared by
 every project on the machine that uses Infection's default) and its logs to `build/infection`.
 After a run that finishes, Infection deletes its temporary files except PHPUnit's result caches

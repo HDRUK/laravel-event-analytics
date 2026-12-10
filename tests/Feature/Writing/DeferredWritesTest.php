@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 /**
  * The `defer` write mode: the row is written after the response is sent, through Laravel's
@@ -60,6 +61,19 @@ final class DeferredWritesTest extends TrackingTestCase
         $this->runDeferredCallbacks();
 
         Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->reason === TrackReason::WriteError && $e->getPrevious() === null);
+    }
+
+    public function test_spatie_logging_disabled_before_a_deferred_write_is_reported_as_a_write_error(): void
+    {
+        // Tracking was on when the call ran, so the row was expected: losing it is reported.
+        $this->publishWith(['strict' => false, 'write_mode' => WriteMode::Defer]);
+        $this->tracker()->track(self::EVENT, ['path' => self::PATH]);
+        activity()->disableLogging();
+
+        $this->runDeferredCallbacks();
+
+        $this->assertSame([], $this->rows());
+        Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->getMessage() === 'Tracking "'.self::EVENT.'" ended Failed(write_error), caused by '.RuntimeException::class.'.');
     }
 
     // ── Happy path ───────────────────────────────────────────────────────────

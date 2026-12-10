@@ -106,6 +106,93 @@ final class DatasetCode extends HardenedRule
 Test it as the package tests its own rules: every value you test should give the same answer
 from the rule and from its exported pattern, including values at and over the maximum length.
 
+## The tracking endpoint
+
+### Threats and how the endpoint handles them
+
+| Threat | How it is handled |
+|---|---|
+| SQL injection | Not reachable: rows are written through Spatie and Eloquent with bound parameters, and `properties` is stored as JSON. Raw SQL isn't allowed in the package, and a test scans `src/` for it |
+| A caller setting server-owned columns (`causer_id`, `log_name`, `created_at`, `description`, …) | The body may hold only `event`, `subject` and `properties`. Any other top-level key gets a 422 and is never stored. Only the tracker sets columns |
+| Oversize or deeply nested bodies | The body's size is checked against `http.max_body_bytes`, from `Content-Length` and from the body itself, before the JSON is decoded (413). The JSON is then decoded with a depth limit of `http.max_json_depth` (422). Properties are checked against `max_properties_bytes` after validation (422) |
+| Invalid UTF-8, NUL and control characters, invisible or spoofing characters | [The sanitiser](#the-sanitiser) |
+| Stored XSS, dangerous URLs, paths to other sites, query strings, spreadsheet formulas | [The rule classes](#the-rule-classes), and escaping on output |
+| Probing which records exist | The [check order](#check-order) below |
+| Probing whether tracking is on | While tracking is off, both routes answer exactly as an undefined route would (below) |
+
+Malformed JSON is logged at `debug` level, with the reason only, never the body.
+
+### When tracking is off
+
+`EnsureTrackingEnabled` runs first on both routes, before any middleware you configure, and you
+can't remove it. While tracking is off it answers with the router's own 404 for an undefined
+route, so the response is the same as for a path that doesn't exist, and nothing else runs: no
+authentication, no size check, no rate limit. Tracking is off when:
+
+- the global switch is off, or Spatie's logging is (`activitylog.enabled` is `false`, or
+  `activity()->disableLogging()` was called);
+- the config is invalid (the one validation line is logged, as for any use);
+- the tracking gate throws. That is reported, without the event key, which isn't known yet.
+
+The response matches an undefined route's only when `app.debug` is off, as it must be in
+production. With debug on, Laravel adds the exception's details, which differ.
+
+### Check order
+
+While tracking is on, for a request that passes the size check, the endpoint:
+
+1. resolves the user (`http.user_resolver`);
+2. applies the rate limit;
+3. decodes the JSON, sanitises the `event`, `subject` and `properties` values, and checks the
+   body's shape: the event must be an enabled `interaction` event, and a subject's type must be
+   listed in the event's `subject_types`;
+4. if the event has `requires_auth` and there is no user, answers 401;
+5. if the body names a subject, looks it up by its route key, and answers 404 if it doesn't
+   exist;
+6. checks the event's `ability`, if it has one. A failure answers 404 when the body names a
+   subject, the same as a missing record, and 403 when it doesn't;
+7. tracks the event, which validates the properties (422 if they are invalid).
+
+Authentication comes before the record lookup, so a 401 never says whether a record exists. A
+failed ability on a subject gives the same 404 as a missing record, so a caller can't find out
+which records exist by comparing 403 and 404 answers. The properties are validated last, so a
+caller who may not send the event never sees its validation messages.
+
+**The trade-off:** for events with a subject, a caller can't tell "forbidden" from "not found".
+Use your own logs to debug.
+
+An unknown event, an event switched off for this event only, and a `server` event all get the
+same 422, so a caller can't tell them apart.
+
+If the user resolver, the settings repository or the write throws, the endpoint reports it and
+answers 404, as if tracking were off. It never answers 500 for anything a caller sends.
+
+### Rate limiting and the IP it sees
+
+The limit is `http.rate_limit_per_minute` requests a minute, counted per signed-in user, or per
+client IP for anonymous requests. It is applied after the user is resolved, so a signed-in user
+never shares an IP's count. The counts are held in Laravel's rate-limiter cache store (`cache.limiter`, or your default store).
+
+The package uses the IP Laravel gives it and doesn't look behind it. That matters for how the
+front-end sends events:
+
+- **Straight from the browser:** each anonymous visitor has their own limit, but they can see
+  the request and its data.
+- **Through the front-end's own server:** the endpoint sees the server's IP, so all anonymous
+  visitors share one limit. This is by design: the server keeps visitors' IPs away from the
+  back-end, so the data isn't linked to them, and it means anonymous visitors can't be limited
+  one by one. Set `http.rate_limit_per_minute` for the server's total anonymous traffic.
+
+If your app runs behind a proxy or load balancer, configure Laravel's trusted proxies, or every
+request will appear to come from the proxy.
+
+### Your responsibilities as the host
+
+- **Cap the body size at the web server.** Your app's global middleware, such as Laravel's
+  `TrimStrings` and `ConvertEmptyStringsToNull`, may decode the body before the package's size
+  check runs.
+- **Keep `app.debug` off in production**, so the endpoint's 404 matches an undefined route's.
+
 ## For consumers of `activity_log`
 
 Guidance for people who read, display or export tracked events, such as escaping values and
@@ -122,6 +209,10 @@ and an event that uses it needs a privacy review. The default events store ident
 personal data under data protection law such as UK GDPR. The package doesn't prune
 `activity_log`: each product sets its own retention and confirms its lawful basis, with its data
 protection officer. This is not legal advice.
+
+**Rate-limit counts are personal data too.** Anonymous requests are counted under the
+client's IP address, in Laravel's rate-limiter cache store, for one minute. Include them in your product's
+assessment.
 
 **Letting users decline attribution.** A product that lets users opt out supplies its own
 `ResolvesTrackingUser` (`http.user_resolver`) that returns `null` for them. Every call that

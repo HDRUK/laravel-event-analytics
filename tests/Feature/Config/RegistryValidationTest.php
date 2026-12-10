@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Config;
 
 use Hdruk\EventAnalytics\Config\ConfigValidator;
+use Hdruk\EventAnalytics\Contracts\TrackableSubject;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\CountingSubject;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\InvalidCaseSubject;
@@ -67,26 +68,51 @@ final class RegistryValidationTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{0: list<mixed>}>
+     * @return iterable<string, array{0: mixed}>
      */
     public static function subjectTypesOutsideTheEnum(): iterable
     {
+        yield 'a single case, not in an array' => [TrackingSubject::Dataset];
         yield 'a string, even the backing value' => [['dataset']];
         yield 'a case of another enum' => [[InvalidCaseSubject::Valid]];
         yield 'null' => [[null]];
         yield 'one bad entry among good ones' => [[TrackingSubject::Dataset, 'user']];
     }
 
-    /**
-     * @param  list<mixed>  $subjectTypes
-     */
     #[DataProvider('subjectTypesOutsideTheEnum')]
-    public function test_subject_types_may_list_only_cases_of_the_subjects_enum(array $subjectTypes): void
+    public function test_subject_types_may_list_only_cases_of_the_subjects_enum(mixed $subjectTypes): void
     {
         $config = self::withEvents([self::EVENT => ['schema' => FixtureSchema::class, 'subject_types' => $subjectTypes]], TrackingSubject::class);
 
         $this->assertSame(
             ['event "'.self::EVENT.'": subject_types must be an array of TrackingSubject cases.'],
+            $this->validator()->problems($config),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{0: mixed, 1: list<string>}>
+     */
+    public static function subjectTypesWithInvalidSubjects(): iterable
+    {
+        yield 'cases: only subjects is a problem' => [[TrackingSubject::Dataset], []];
+        yield 'not an array' => ['dataset', ['event "'.self::EVENT.'": subject_types must be an array.']];
+    }
+
+    /**
+     * While subjects itself is invalid, that is the problem reported; subject_types is only
+     * checked to be an array, so one mistake isn't reported again for every event.
+     *
+     * @param  list<string>  $subjectTypesProblems
+     */
+    #[DataProvider('subjectTypesWithInvalidSubjects')]
+    public function test_subject_types_is_only_checked_to_be_an_array_while_subjects_is_invalid(mixed $subjectTypes, array $subjectTypesProblems): void
+    {
+        $config = self::withEvents([self::EVENT => ['schema' => FixtureSchema::class, 'subject_types' => $subjectTypes]]);
+        $config['subjects'] = 7;
+
+        $this->assertSame(
+            ['subjects must be null or name a string-backed enum implementing '.TrackableSubject::class.'.', ...$subjectTypesProblems],
             $this->validator()->problems($config),
         );
     }

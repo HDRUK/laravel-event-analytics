@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Facade;
  * its `@param` types and defaults; FacadeMethodAnnotationsTest checks the method and parameter
  * names match, in order.
  *
+ * @method static bool trackingEnabled()
  * @method static TrackResult track(string $key, array<array-key, mixed> $properties = [], Model|null $subject = null, array{causer?: Authenticatable|null, created_at?: CarbonImmutable|null} $options = [])
  * @method static PendingEvent validate(string $key, array<array-key, mixed> $properties = [], Model|null $subject = null)
  * @method static TrackResult viewed(string $logName, Model|null $subject = null, array<array-key, mixed> $properties = [])

@@ -94,4 +94,17 @@ final class ConfigDefaults
 
         return is_array($config) && Arr::has($config, $key) ? Arr::get($config, $key) : self::get($key);
     }
+
+    /**
+     * read() for a key validation guarantees is an integer of 1 or more, typed as one. Call it
+     * only after the config is validated: the max() and the fallback only narrow the type.
+     *
+     * @return positive-int
+     */
+    public static function positiveInt(string $key): int
+    {
+        $value = self::read($key);
+
+        return is_int($value) ? max(1, $value) : 1;
+    }
 }

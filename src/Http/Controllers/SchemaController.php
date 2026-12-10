@@ -7,7 +7,10 @@ namespace Hdruk\EventAnalytics\Http\Controllers;
  */
 final class SchemaController
 {
-    public function __invoke(): never
+    /**
+     * Lists the interaction events that may be sent, with their exported schemas.
+     */
+    public function exportedSchemas(): never
     {
         abort(404);
     }

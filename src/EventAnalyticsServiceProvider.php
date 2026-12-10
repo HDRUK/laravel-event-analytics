@@ -7,9 +7,11 @@ use Hdruk\EventAnalytics\Config\ConfigDefaults;
 use Hdruk\EventAnalytics\Config\ConfigValidator;
 use Hdruk\EventAnalytics\Contracts\EventSettingsRepository;
 use Hdruk\EventAnalytics\Contracts\ResolvesTrackingUser;
+use Hdruk\EventAnalytics\Contracts\SanitisesInput;
 use Hdruk\EventAnalytics\Contracts\TrackingGate;
 use Hdruk\EventAnalytics\Gates\UnknownPennantFlags;
 use Hdruk\EventAnalytics\Registry\EventRegistry;
+use Hdruk\EventAnalytics\Security\DefaultInputSanitiser;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
@@ -37,6 +39,7 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
         $this->app->bind(TrackingGate::class, fn (Application $app): TrackingGate => $this->makeDriver($app, 'global.driver'));
         $this->app->bind(EventSettingsRepository::class, fn (Application $app): EventSettingsRepository => $this->makeDriver($app, 'settings.driver'));
         $this->app->bind(ResolvesTrackingUser::class, fn (Application $app): ResolvesTrackingUser => $this->makeDriver($app, 'http.user_resolver', DefaultTrackingUserResolver::class));
+        $this->app->bind(SanitisesInput::class, fn (Application $app): SanitisesInput => $this->makeDriver($app, 'http.sanitiser', DefaultInputSanitiser::class));
 
         // Scoped: reset on each Octane request and queue job, as Pennant's own cache is.
         $this->app->scoped(UnknownPennantFlags::class);

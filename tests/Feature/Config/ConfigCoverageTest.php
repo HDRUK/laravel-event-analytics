@@ -6,6 +6,11 @@ use Hdruk\EventAnalytics\Registry\EventDefinition;
 use Hdruk\EventAnalytics\Tests\Feature\DriverBindingTest;
 use Hdruk\EventAnalytics\Tests\Feature\Gates\ConfigTrackingGateTest;
 use Hdruk\EventAnalytics\Tests\Feature\Gates\PennantTrackingGateTest;
+use Hdruk\EventAnalytics\Tests\Feature\Http\CheckOrderTest;
+use Hdruk\EventAnalytics\Tests\Feature\Http\EnvelopeTest;
+use Hdruk\EventAnalytics\Tests\Feature\Http\InputHardeningTest;
+use Hdruk\EventAnalytics\Tests\Feature\Http\RateLimitTest;
+use Hdruk\EventAnalytics\Tests\Feature\Http\TrackingOffTest;
 use Hdruk\EventAnalytics\Tests\Feature\Registry\EventRegistryTest;
 use Hdruk\EventAnalytics\Tests\Feature\RouteRegistrationTest;
 use Hdruk\EventAnalytics\Tests\Feature\Settings\DatabaseEventSettingsRepositoryTest;
@@ -65,6 +70,11 @@ final class ConfigCoverageTest extends TestCase
         $deferred = DeferredWritesTest::class;
         $queued = QueuedWritesTest::class;
         $parity = WriteModeParityTest::class;
+        $hardening = InputHardeningTest::class;
+        $envelope = EnvelopeTest::class;
+        $checks = CheckOrderTest::class;
+        $limits = RateLimitTest::class;
+        $off = TrackingOffTest::class;
 
         return [
             'config_version' => [
@@ -139,10 +149,22 @@ final class ConfigCoverageTest extends TestCase
                 "$causer::test_the_configured_user_resolver_replaces_the_default",
                 "$causer::test_the_resolver_binding_uses_the_default_when_none_is_configured",
             ],
-            'http.rate_limit_per_minute' => self::PENDING,
-            'http.max_body_bytes' => self::PENDING,
-            'http.max_json_depth' => self::PENDING,
-            'http.sanitiser' => self::PENDING,
+            'http.rate_limit_per_minute' => [
+                "$limits::test_the_request_after_the_limit_gets_429",
+                "$limits::test_the_limit_resets_after_a_minute",
+            ],
+            'http.max_body_bytes' => [
+                "$hardening::test_a_content_length_over_the_cap_gets_413_before_the_body_is_read",
+                "$hardening::test_a_body_exactly_at_the_cap_is_accepted",
+            ],
+            'http.max_json_depth' => [
+                "$hardening::test_json_one_level_deeper_than_the_limit_gets_422",
+                "$hardening::test_json_exactly_at_the_depth_limit_is_accepted",
+            ],
+            'http.sanitiser' => [
+                "$hardening::test_a_product_sanitiser_replaces_the_default",
+                "$hardening::test_control_bidi_and_invisible_characters_are_removed_before_validation",
+            ],
             'http.routes.tracked_events.enabled' => ["$routes::test_a_disabled_route_is_not_registered"],
             'http.routes.tracked_events.prefix' => [
                 "$routes::test_a_custom_prefix_path_name_and_middleware_are_used",
@@ -152,7 +174,10 @@ final class ConfigCoverageTest extends TestCase
             'http.routes.tracked_events.name' => ["$routes::test_a_custom_prefix_path_name_and_middleware_are_used"],
             // The configured middleware must also be shown to run, after the package's own
             // tracking-enabled check, once the endpoint exists.
-            'http.routes.tracked_events.middleware' => self::PENDING,
+            'http.routes.tracked_events.middleware' => [
+                "$routes::test_a_custom_prefix_path_name_and_middleware_are_used",
+                "$off::test_the_check_runs_before_the_configured_middleware",
+            ],
             'http.routes.schemas.enabled' => [
                 "$routes::test_the_schema_route_is_off_by_default",
                 "$routes::test_both_routes_are_registered_when_enabled",
@@ -162,11 +187,12 @@ final class ConfigCoverageTest extends TestCase
             'http.routes.schemas.name' => ["$routes::test_a_custom_prefix_path_name_and_middleware_are_used"],
             'http.routes.schemas.middleware' => self::PENDING,
             'http.routes.schemas.token' => self::PENDING,
-            // The subject over HTTP is added when the endpoint is built.
             'subjects' => [
                 "$entryPoints::test_a_valid_call_writes_its_event_with_the_subject_and_the_signed_in_causer",
                 "$entryPoints::test_a_subject_of_the_wrong_class_fails_for_a_verb_only",
                 "$entryPoints::test_any_subject_fails_for_a_verb_only_when_subjects_is_null",
+                "$envelope::test_a_subject_type_the_event_does_not_allow_gets_422",
+                "$envelope::test_a_subject_is_resolved_by_its_route_key_from_an_integer_or_string_id",
             ],
             'events' => [
                 "$registry::test_events_load_from_the_published_config_only_in_config_order",
@@ -181,9 +207,19 @@ final class ConfigCoverageTest extends TestCase
                 "$rows::test_an_events_own_description_replaces_the_rule",
                 "$rows::test_pages_viewed",
             ],
-            'events.*.subject_types' => self::PENDING,
-            'events.*.requires_auth' => self::PENDING,
-            'events.*.ability' => self::PENDING,
+            'events.*.subject_types' => [
+                "$envelope::test_a_subject_type_the_event_does_not_allow_gets_422",
+                "$envelope::test_a_subject_is_resolved_by_its_route_key_from_an_integer_or_string_id",
+            ],
+            'events.*.requires_auth' => [
+                "$checks::test_signed_out_on_a_requires_auth_event_gets_401_even_for_a_missing_subject",
+                "$checks::test_an_anonymous_caller_may_send_an_event_without_requires_auth",
+            ],
+            'events.*.ability' => [
+                "$checks::test_a_failed_ability_on_an_existing_subject_gets_the_same_404_as_a_missing_record",
+                "$checks::test_a_failed_ability_with_no_subject_gets_403",
+                "$checks::test_a_signed_in_caller_passing_the_ability_on_a_subject_writes_the_row",
+            ],
             'events.*.enabled' => [
                 "$switches::test_each_row_of_the_truth_table_with_the_config_gate",
                 "$switches::test_a_disabled_event_skips_before_validating_so_invalid_properties_never_throw",

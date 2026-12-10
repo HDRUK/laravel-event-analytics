@@ -54,6 +54,26 @@ final class SwitchPrecedenceTest extends TrackingTestCase
 
     // ── Failure and regression tests ─────────────────────────────────────────
 
+    public function test_tracking_enabled_throws_for_an_invalid_config_even_when_activitylog_is_switched_off(): void
+    {
+        $this->publishWith(['strict' => 'yes']);
+        config(['activitylog.enabled' => false]);
+
+        $this->expectException(InvalidConfigException::class);
+
+        $this->tracker()->trackingEnabled();
+    }
+
+    public function test_tracking_enabled_lets_a_gate_error_through(): void
+    {
+        // No Pennant flag is defined, so the gate throws; the caller decides how to handle it.
+        $this->publishWith(['global.driver' => PennantTrackingGate::class]);
+
+        $this->expectException(RuntimeException::class);
+
+        $this->tracker()->trackingEnabled();
+    }
+
     public function test_an_invalid_config_throws_even_when_activitylog_is_switched_off(): void
     {
         $this->publishWith(['strict' => false, 'write_mode' => 'sync']);
@@ -94,6 +114,29 @@ final class SwitchPrecedenceTest extends TrackingTestCase
 
         $this->assertResult(TrackStatus::Skipped, TrackReason::DisabledGlobally, $result);
         $this->assertSame([], $this->rows());
+    }
+
+    public function test_spatie_logging_disabled_at_runtime_is_tracking_switched_off_globally(): void
+    {
+        // Hosts call this in seeders and imports; Spatie would refuse the write anyway.
+        $this->publishWith(['strict' => true]);
+        activity()->disableLogging();
+
+        $result = $this->tracker()->track(self::EVENT, self::INVALID_PROPERTIES);
+
+        $this->assertResult(TrackStatus::Skipped, TrackReason::DisabledGlobally, $result);
+        $this->assertFalse($this->tracker()->trackingEnabled());
+        $this->assertSame([], $this->rows());
+        Exceptions::assertNothingReported();
+    }
+
+    public function test_tracking_resumes_once_spatie_logging_is_enabled_again(): void
+    {
+        $this->publishWith();
+        activity()->disableLogging();
+        activity()->enableLogging();
+
+        $this->assertResult(TrackStatus::Written, null, $this->tracker()->track(self::EVENT, self::PROPERTIES));
     }
 
     public function test_a_disabled_event_skips_before_validating_so_invalid_properties_never_throw(): void
@@ -170,6 +213,26 @@ final class SwitchPrecedenceTest extends TrackingTestCase
     }
 
     // ── Happy path ───────────────────────────────────────────────────────────
+
+    /**
+     * @return iterable<string, array{0: bool, 1: bool, 2: bool}>
+     */
+    public static function globalSwitches(): iterable
+    {
+        yield 'both on' => [true, true, true];
+        yield 'the tracking switch off' => [false, true, false];
+        yield 'activitylog.enabled false' => [true, false, false];
+        yield 'both off' => [false, false, false];
+    }
+
+    #[DataProvider('globalSwitches')]
+    public function test_tracking_enabled_reads_both_global_switches(bool $switch, bool $activitylog, bool $expected): void
+    {
+        $this->publishWith(['global.tracking_enabled' => $switch]);
+        config(['activitylog.enabled' => $activitylog]);
+
+        $this->assertSame($expected, $this->tracker()->trackingEnabled());
+    }
 
     /**
      * The toggle truth table: global tracking, global attribution, the event's `enabled` and
