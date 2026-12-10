@@ -5,7 +5,6 @@ namespace Hdruk\EventAnalytics\Tests\Feature\Tracking;
 use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Enums\WriteMode;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
-use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -15,29 +14,34 @@ final class WriteModeTest extends TrackingTestCase
 {
     private const EVENT = 'pages.viewed';
 
-    // ── Failure and regression tests ─────────────────────────────────────────
+    // ── Happy path ───────────────────────────────────────────────────────────
 
     /**
-     * @return iterable<string, array{0: WriteMode}>
+     * @return iterable<string, array{0: WriteMode, 1: TrackStatus}>
      */
-    public static function unbuiltModes(): iterable
+    public static function modes(): iterable
     {
-        yield 'defer' => [WriteMode::Defer];
-        yield 'queue' => [WriteMode::Queue];
+        yield 'sync' => [WriteMode::Sync, TrackStatus::Written];
+        yield 'defer' => [WriteMode::Defer, TrackStatus::Deferred];
+        yield 'queue' => [WriteMode::Queue, TrackStatus::Queued];
     }
 
-    #[DataProvider('unbuiltModes')]
-    public function test_a_mode_not_built_yet_throws_rather_than_writing_in_the_wrong_mode(WriteMode $mode): void
+    #[DataProvider('modes')]
+    public function test_the_global_mode_gives_its_status(WriteMode $mode, TrackStatus $status): void
     {
         $this->publishWith(['write_mode' => $mode]);
 
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage("The {$mode->value} write mode is not available yet.");
-
-        $this->tracker()->track(self::EVENT, ['path' => '/']);
+        $this->assertSame($status, $this->tracker()->track(self::EVENT, ['path' => '/'])->status);
     }
 
-    // ── Happy path ───────────────────────────────────────────────────────────
+    #[DataProvider('modes')]
+    public function test_an_events_own_mode_replaces_the_global_one(WriteMode $mode, TrackStatus $status): void
+    {
+        $other = $mode === WriteMode::Sync ? WriteMode::Defer : WriteMode::Sync;
+        $this->publishWith(['write_mode' => $other], [self::EVENT => ['write_mode' => $mode]]);
+
+        $this->assertSame($status, $this->tracker()->track(self::EVENT, ['path' => '/'])->status);
+    }
 
     public function test_sync_writes_the_row_during_the_call(): void
     {
@@ -47,13 +51,6 @@ final class WriteModeTest extends TrackingTestCase
 
         $this->assertSame(TrackStatus::Written, $result->status);
         $this->assertCount(1, $this->rows());
-    }
-
-    public function test_an_events_own_write_mode_replaces_the_global_one(): void
-    {
-        $this->publishWith(['write_mode' => WriteMode::Queue], [self::EVENT => ['write_mode' => WriteMode::Sync]]);
-
-        $this->assertSame(TrackStatus::Written, $this->tracker()->track(self::EVENT, ['path' => '/'])->status);
     }
 
     private function tracker(): EventTracker

@@ -16,6 +16,7 @@
             "src/Schemas",
             "src/Tracking",
             "src/Writing",
+            "src/Jobs",
             "src/Auth"
         ]
     },

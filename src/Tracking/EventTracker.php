@@ -16,6 +16,7 @@ use Hdruk\EventAnalytics\Enums\WriteMode;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Exceptions\UnknownEventException;
+use Hdruk\EventAnalytics\Jobs\WriteTrackedEvent;
 use Hdruk\EventAnalytics\Registry\EventDefinition;
 use Hdruk\EventAnalytics\Registry\EventRegistry;
 use Hdruk\EventAnalytics\Schemas\Schema;
@@ -23,12 +24,14 @@ use Hdruk\EventAnalytics\Settings\EventSettings;
 use Hdruk\EventAnalytics\Writing\ActivityWriter;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 use Throwable;
+
+use function Illuminate\Support\defer;
 
 /**
  * Tracks events: every entry point runs the same steps, in this order.
@@ -216,17 +219,49 @@ final class EventTracker
 
         $pending = $this->pendingEvent($definition, $validated, $subject, $causer, $options['created_at'] ?? null);
 
-        // Only sync writes exist so far; the other modes must not silently write sync rows.
-        $mode = $definition->writeMode ?? ConfigDefaults::read('write_mode');
-        if ($mode instanceof WriteMode && $mode !== WriteMode::Sync) {
-            throw new LogicException("The {$mode->value} write mode is not available yet.");
-        }
-
         try {
-            return new TrackResult(TrackStatus::Written, activityId: $this->writer->write($pending));
+            return match ($definition->writeMode ?? ConfigDefaults::read('write_mode')) {
+                WriteMode::Defer => $this->defer($key, $pending),
+                WriteMode::Queue => $this->queue($pending),
+                default => new TrackResult(TrackStatus::Written, activityId: $this->writer->write($pending)),
+            };
         } catch (Throwable $e) {
             return $this->failure($key, TrackStatus::Failed, TrackReason::WriteError, $e);
         }
+    }
+
+    /**
+     * Writes the row after the response is sent, even a 4xx or 5xx one, or once a command or job
+     * finishes. A write error then has no caller to go to, so it is reported, even in strict mode.
+     */
+    private function defer(string $key, PendingEvent $pending): TrackResult
+    {
+        defer(function () use ($key, $pending): void {
+            try {
+                $this->writer->write($pending);
+            } catch (Throwable $e) {
+                report(new TrackingFailedException($key, TrackStatus::Failed, TrackReason::WriteError, $e::class));
+            }
+        })->always();
+
+        return new TrackResult(TrackStatus::Deferred);
+    }
+
+    /**
+     * Dispatches the job on the configured connection and queue (null: the host's defaults).
+     */
+    private function queue(PendingEvent $pending): TrackResult
+    {
+        $connection = ConfigDefaults::read('queue.connection');
+        $queue = ConfigDefaults::read('queue.name');
+
+        $this->fromCurrentContainer(Dispatcher::class)->dispatch(
+            (new WriteTrackedEvent($pending))
+                ->onConnection(is_string($connection) ? $connection : null)
+                ->onQueue(is_string($queue) ? $queue : null),
+        );
+
+        return new TrackResult(TrackStatus::Queued);
     }
 
     /**

@@ -63,7 +63,7 @@
         ],
         "mutate": [
             "Composer\\Config::disableProcessTimeout",
-            "if [ -n \"$(find src/Security src/Rules src/Export src/Config src/Registry src/Schemas src/Tracking src/Writing src/Auth -name '*.php' 2>/dev/null)\" ]; then XDEBUG_MODE=coverage infection --threads=max --no-progress --show-mutations; else echo 'Infection: not applicable (no PHP files in its source folders yet).'; fi"
+            "if [ -n \"$(find src/Security src/Rules src/Export src/Config src/Registry src/Schemas src/Tracking src/Writing src/Jobs src/Auth -name '*.php' 2>/dev/null)\" ]; then XDEBUG_MODE=coverage infection --threads=max --no-progress --show-mutations; else echo 'Infection: not applicable (no PHP files in its source folders yet).'; fi"
         ],
         "urls": "git --no-pager grep --untracked -nIE '[A-Za-z][A-Za-z0-9+.-]*://|www\\.|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}' -- . ':!vendor' ':!build' ':!.phpunit.cache' ':!composer.lock'; test $? -le 1",
         "check": [
@@ -82,7 +82,7 @@
         "test": "Run the test suite, without the performance group.",
         "test:performance": "Run only the performance group, with Xdebug off.",
         "test:coverage": "Run the test suite with a coverage report in build/.",
-        "mutate": "Run Infection over src/Security, src/Rules, src/Export, src/Config, src/Registry, src/Schemas, src/Tracking, src/Writing and src/Auth.",
+        "mutate": "Run Infection over src/Security, src/Rules, src/Export, src/Config, src/Registry, src/Schemas, src/Tracking, src/Writing, src/Jobs and src/Auth.",
         "urls": "List every URL, www. hostname and email address in the repository, for the PR description.",
         "check": "Run every local gate, stopping at the first failure."
     },

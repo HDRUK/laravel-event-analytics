@@ -70,6 +70,12 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   and the cause's class only, never a value. Strict mode (`strict`, on by default in `local` and
   `testing`) throws instead; its exception chains the cause only in `local` and `testing`.
 - `PendingEvent`: a validated event, ready to write, holding only scalars.
+- The `defer` and `queue` write modes (`write_mode`, globally or per event). `defer` writes after
+  the response, even a 4xx or 5xx one, and returns `Deferred`; `queue` dispatches the
+  `WriteTrackedEvent` job on `queue.connection` and `queue.name` and returns `Queued`. Both write
+  the row exactly as validated during the call, with the call's time.
+- `WriteTrackedEvent` tries three times, 5 then 30 seconds apart, and reports only its last
+  failure, once, with no values. A failed deferred write is reported, even in strict mode.
 - `EventTracker` resolves the gate, settings repository, user resolver and request from the
   current container on every call, so it stays correct under Octane.
 - The `EventAnalytics` facade's methods are annotated with `EventTracker`'s signatures, so IDEs

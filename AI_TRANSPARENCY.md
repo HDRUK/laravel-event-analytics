@@ -6,4 +6,4 @@ the build steps worked on. No personal names, emails or account details are reco
 
 | Model | Model ID | Tool | First used | Last used | Used for | Steps |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 | `claude-opus-5-5` | Claude Code (CLI) | 2026-12-08 | 2026-12-10 | Requirements read-through; code, tests, tooling, CI configuration, docs; complexity assessment | 1a, 1b, 2, 3, 3a, 4, 5 |
+| Claude Opus 5.5 | `claude-opus-5-5` | Claude Code (CLI) | 2026-12-08 | 2026-12-10 | Requirements read-through; code, tests, tooling, CI configuration, docs; complexity assessment | 1a, 1b, 2, 3, 3a, 4, 5, 6 |

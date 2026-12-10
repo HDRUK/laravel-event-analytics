@@ -17,6 +17,9 @@ use Hdruk\EventAnalytics\Tests\Feature\Tracking\SwitchPrecedenceTest;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\VerbMethodsTest;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\WriteErrorTest;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\WriteModeTest;
+use Hdruk\EventAnalytics\Tests\Feature\Writing\DeferredWritesTest;
+use Hdruk\EventAnalytics\Tests\Feature\Writing\QueuedWritesTest;
+use Hdruk\EventAnalytics\Tests\Feature\Writing\WriteModeParityTest;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -59,6 +62,9 @@ final class ConfigCoverageTest extends TestCase
         $rows = RowFormatTest::class;
         $writeErrors = WriteErrorTest::class;
         $writeModes = WriteModeTest::class;
+        $deferred = DeferredWritesTest::class;
+        $queued = QueuedWritesTest::class;
+        $parity = WriteModeParityTest::class;
 
         return [
             'config_version' => [
@@ -115,13 +121,15 @@ final class ConfigCoverageTest extends TestCase
                 "$input::test_an_unknown_event_throws_in_strict_mode",
                 "$writeErrors::test_a_write_error_in_strict_mode_chains_the_cause_only_in_local_and_testing",
             ],
-            // Defer and queue are added when they are built.
             'write_mode' => [
                 "$writeModes::test_sync_writes_the_row_during_the_call",
-                "$writeModes::test_a_mode_not_built_yet_throws_rather_than_writing_in_the_wrong_mode",
+                "$writeModes::test_the_global_mode_gives_its_status",
+                "$deferred::test_the_row_is_written_after_the_response_not_during_the_request",
+                "$queued::test_a_queued_call_returns_queued_and_writes_nothing_until_a_worker_runs",
+                "$parity::test_a_request_ending_4xx_or_5xx_after_tracking_gives_the_same_rows_in_every_mode",
             ],
-            'queue.connection' => self::PENDING,
-            'queue.name' => self::PENDING,
+            'queue.connection' => ["$queued::test_the_job_goes_on_the_configured_connection_and_queue"],
+            'queue.name' => ["$queued::test_the_job_goes_on_the_configured_connection_and_queue"],
             'max_properties_bytes' => [
                 "$input::test_properties_over_the_global_size_limit_fail_on_properties",
                 "$input::test_properties_over_the_size_limit_throw_in_strict_mode",
@@ -184,7 +192,10 @@ final class ConfigCoverageTest extends TestCase
                 "$switches::test_each_row_of_the_truth_table_with_the_config_gate",
                 "$switches::test_an_override_of_track_causer_wins_over_the_config",
             ],
-            'events.*.write_mode' => ["$writeModes::test_an_events_own_write_mode_replaces_the_global_one"],
+            'events.*.write_mode' => [
+                "$writeModes::test_an_events_own_mode_replaces_the_global_one",
+                "$parity::test_a_mix_of_modes_in_one_request_writes_every_row_each_at_its_own_time",
+            ],
             'events.*.routes' => ["$registry::test_for_route_name_matches_exact_names_and_wildcards_in_registry_order"],
             'events.*.max_properties_bytes' => ["$input::test_an_events_own_size_limit_replaces_the_global_one"],
         ];
