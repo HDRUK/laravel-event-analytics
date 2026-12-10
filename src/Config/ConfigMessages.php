@@ -71,6 +71,8 @@ final class ConfigMessages
 
     public const ROUTE_NAME = 'must be a non-empty string of letters, digits, _, - and . only.';
 
+    public const DESCRIPTION = 'must be null or 1 to 129 lowercase letters, digits or _.';
+
     public const ENUM_CASE = 'must be a :enum case.';
 
     public const NULLABLE_ENUM_CASE = 'must be null or a :enum case.';

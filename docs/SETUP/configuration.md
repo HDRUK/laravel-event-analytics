@@ -44,6 +44,7 @@ The rules:
 | Route `middleware`, event `routes` | Arrays of non-empty strings |
 | Schema `token` | `null` or any string (empty means the schema route answers 404) |
 | Event keys | `log_name.event`: two parts of 1 to 64 lowercase letters, digits or `_`, joined by one `.` |
+| Event `description` | `null`, or 1 to 129 lowercase letters, digits or `_`, like the default (`page_viewed`). No spaces or placeholders, so every row of the event has the same description |
 | Event entries | Arrays with a `schema` naming a `Schema` subclass; every other key is optional |
 | Interaction event schemas | Rules within the exportable rule subset: flat properties, one type rule each (see [the exportable rule subset](../CONVENTIONS/adding-or-changing-events.md#interaction-schemas-the-exportable-rule-subset)). Server event schemas may use any Laravel rule, including rules that query when they validate, such as `exists:` |
 | Every schema's `rules()` | Must build its rules without side effects or database queries: `exists:datasets,id` is fine on a server schema (it queries only when a value is checked), `Rule::in(Dataset::pluck('slug'))` never is (it queries while the rules are built). `rules()` runs during config validation for every event; if it throws or queries the database, the event is invalid (see [why](../CONVENTIONS/adding-or-changing-events.md#why-rules-must-not-query)) |
@@ -198,6 +199,34 @@ wins over the event's value in the config; with no override, the config's value 
 
 If a driver throws (the database is down, or a Pennant flag is missing), nothing is written: the
 package fails closed and reports the error.
+
+## Strict mode, write mode and size limits
+
+- **`strict`**: whether tracking failures throw instead of being reported. `null` (the default)
+  means on in the `local` and `testing` environments and off elsewhere. Strict mode throws for
+  bad input (an unknown event, invalid properties, a verb's subject that doesn't fit) and for
+  driver and write errors; see [the error table](../ARCHITECTURE/overview.md#errors).
+- **`write_mode`**: how rows are written, `WriteMode::Sync` (the default) during the call. An
+  event can set its own `write_mode`. Only `Sync` is available so far: `Defer` and `Queue` throw
+  a `LogicException`.
+- **`max_properties_bytes`**: the largest an event's properties may be, measured as the stored
+  JSON. An event can set its own, which replaces the global value.
+
+## The causer
+
+When attribution is on (see [the switch precedence](../ARCHITECTURE/overview.md#switch-precedence)),
+the causer is the user a `ResolvesTrackingUser` class finds for the current request, unless the
+call passes a `causer` option.
+
+- **`http.guard`**: the auth guard the default resolver reads; `null` for the default guard.
+- **`http.user_resolver`**: a class implementing
+  `Hdruk\EventAnalytics\Contracts\ResolvesTrackingUser`, replacing the default. Use one for
+  users who authenticate with a token your auth middleware doesn't check on every route, or to
+  return `null` for users who have declined attribution (see
+  [Personal data](../CONVENTIONS/security.md#personal-data)). A resolver that throws is a driver
+  error: nothing is written and the error is reported.
+
+A user is stored only if it is an Eloquent model; any other `Authenticatable` gives no causer.
 
 ## Routes
 

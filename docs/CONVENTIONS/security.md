@@ -117,3 +117,19 @@ non-developers. Keep it there rather than repeating it here, so there is one ver
 
 Free text can carry personal data, so `SafeText` is opt-in per event, with a mandatory maximum,
 and an event that uses it needs a privacy review. The default events store identifiers only.
+
+**The causer is personal data.** `causer_type` and `causer_id` identify a user, so they are
+personal data under data protection law such as UK GDPR. The package doesn't prune
+`activity_log`: each product sets its own retention and confirms its lawful basis, with its data
+protection officer. This is not legal advice.
+
+**Letting users decline attribution.** A product that lets users opt out supplies its own
+`ResolvesTrackingUser` (`http.user_resolver`) that returns `null` for them. Every call that
+doesn't pass a `causer` option uses the resolver, so their rows have no causer. Server code that
+passes `causer` itself must check the user's choice first.
+
+**Reports and errors carry no values.** Tracking failures are reported with the event key, the
+status, the reason and the class of the exception, never its message (see
+[the error table](../ARCHITECTURE/overview.md#errors)). A schema's validation messages must not
+include values either (see
+[Messages](adding-or-changing-events.md#messages)).

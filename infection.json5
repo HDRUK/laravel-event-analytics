@@ -2,8 +2,10 @@
     "$schema": "vendor/infection/infection/resources/schema.json",
     // Mutation testing covers the code that makes decisions: the input-hardening defences (the
     // sanitiser and the rule classes), the export of interaction schemas, config validation, the
-    // registry (which events a route tracks) and the default schemas (what each event stores).
-    // Line coverage alone missed real gaps in each. Declarations and wiring are left out.
+    // registry (which events a route tracks), the default schemas (what each event stores), the
+    // tracker (the order of its checks, and how each failure ends), the writer (each column of a
+    // row) and the default user resolver. Line coverage alone missed real gaps in each.
+    // Declarations and wiring are left out.
     "source": {
         "directories": [
             "src/Security",
@@ -11,7 +13,10 @@
             "src/Export",
             "src/Config",
             "src/Registry",
-            "src/Schemas"
+            "src/Schemas",
+            "src/Tracking",
+            "src/Writing",
+            "src/Auth"
         ]
     },
     // No tmpDir: Infection then uses the system temp folder. A tmpDir inside the repository breaks
@@ -41,13 +46,25 @@
                 // EventDefinition's split of a key the pattern has already checked: it narrows
                 // the parts' types, and can't fail.
                 "\\$parts = explode\\('\\.', \\$key, 2\\);",
-                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{"
+                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{",
+                // The tracker's size limit: validation guarantees an integer of 1 or more, so the
+                // max() and the fallback only narrow its type to positive-int and change nothing.
+                "\\$maxBytes = is_int\\(\\$maxBytes\\) \\? max\\(1, \\$maxBytes\\) : 1;"
             ]
         },
         "DecrementInteger": {
             "ignoreSourceCodeByRegex": [
-                // As for IncrementInteger: the type-narrowing check after the key pattern.
-                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{"
+                // As for IncrementInteger: the type-narrowing check after the key pattern, and
+                // the tracker's size limit fallback.
+                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{",
+                "\\$maxBytes = is_int\\(\\$maxBytes\\) \\? max\\(1, \\$maxBytes\\) : 1;"
+            ]
+        },
+        "LogicalOrAllSubExprNegation": {
+            "ignoreSourceCodeByRegex": [
+                // A model key that is neither an integer nor a string can only be null, which
+                // both versions return.
+                "return is_int\\(\\$key\\) \\|\\| is_string\\(\\$key\\) \\? \\$key : null;"
             ]
         },
         "LogicalOr": {
@@ -114,6 +131,10 @@
         }
     },
     "minCoveredMsi": 95,
+    // Infection counts a timed-out mutant as detected without any test failing. Config mutants run
+    // every test that validates the config before the one that kills them, which takes more than
+    // the default 10 seconds, so the limit is raised until each is killed by a test.
+    "timeout": 30,
     "testFramework": "phpunit",
     // The performance group is left out: mutation testing makes its timings meaningless.
     "testFrameworkOptions": "--exclude-group=performance"

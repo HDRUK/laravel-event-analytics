@@ -46,7 +46,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 - The gate (`global.driver`) and settings repository (`settings.driver`) are resolved from the
   container, after the config is validated.
 - `PennantTrackingGate` treats a flag that is neither defined in code nor stored as an error on
-  every lookup, rather than as "off".- The hardened rule classes `Identifier`, `SafePath`, `SafeUrl` and `SafeText`, each exporting the
+  every lookup, rather than as "off".
+- The hardened rule classes `Identifier`, `SafePath`, `SafeUrl` and `SafeText`, each exporting the
   pattern and maximum length it enforces as JSON Schema.
 - `DefaultInputSanitiser`: rejects invalid UTF-8, normalises to NFC, removes control, bidi and
   invisible characters, and trims; rejects any key that cleaning would change, and any value JSON
@@ -56,3 +57,23 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   Each problem names the event, the property, the rule and the reason.
 - Config validation builds every event's schema rules: a `rules()` that throws or queries the
   database makes the config invalid.
+- `EventTracker` (the `EventAnalytics` facade): `track()`, `validate()`, the verb methods
+  `viewed()`, `created()`, `updated()`, `deleted()` and `restored()`, and `custom()`. Every call
+  checks the config, the global switches, the event, its `enabled`, its properties (and a verb's
+  subject) and its causer, in that order, and returns a `TrackResult`. Switches are checked
+  before input, so a switched-off event never reports or throws for bad input.
+- `ActivityWriter`: writes each row through Spatie's `activity()` builder, with the subject and
+  causer taken as captured (never reloaded), no batch UUID, and timestamps in the app's timezone.
+- `DefaultTrackingUserResolver` (the signed-in user on `http.guard`), and `http.user_resolver` to
+  replace it. Only an Eloquent model is stored as the causer.
+- `TrackingFailedException`: tracking failures are reported with the event key, status, reason
+  and the cause's class only, never a value. Strict mode (`strict`, on by default in `local` and
+  `testing`) throws instead; its exception chains the cause only in `local` and `testing`.
+- `PendingEvent`: a validated event, ready to write, holding only scalars.
+- `EventTracker` resolves the gate, settings repository, user resolver and request from the
+  current container on every call, so it stays correct under Octane.
+- The `EventAnalytics` facade's methods are annotated with `EventTracker`'s signatures, so IDEs
+  and static analysis check facade calls as they do injected ones.
+- A gate, settings repository or user resolver error skips the event as `Skipped(gate_error)`.
+- Config validation of an event's `description`: `null`, or 1 to 129 lowercase letters, digits
+  or `_`, so it is the same on every row.

@@ -37,8 +37,9 @@ is `subjectTypes`) and takes the stub's documented default when the entry leaves
 fields.
 
 The property types (in docblocks, checked by Larastan) are what config validation guarantees:
-`key`, `logName` and `event` are non-empty lowercase strings, `description` and `ability` are
-`null` or non-empty, `routes` holds non-empty strings, `subjectTypes` holds cases of a
+`key`, `logName` and `event` are non-empty lowercase strings, `description` is `null` or 1 to 129
+lowercase letters, digits or `_`, `ability` is `null` or non-empty, `routes` holds non-empty
+strings, `subjectTypes` holds cases of a
 string-backed enum, and `maxPropertiesBytes` is `null` or 1 or more. Code using a definition can
 rely on them.
 

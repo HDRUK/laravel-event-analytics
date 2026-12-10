@@ -45,6 +45,9 @@ final class ConfigRules
         'route_path' => '/^[A-Za-z0-9_\/-]+$/D',
         // Letters, digits, _, - and .; not empty.
         'route_name' => '/^[A-Za-z0-9_.-]+$/D',
+        // An event's description: an identifier, like the default (`page_viewed`), so it is the
+        // same on every row. 129 is the longest default: two 64-character key parts and the _.
+        'description' => '/^[a-z0-9_]{1,129}$/D',
     ];
 
     /**
@@ -136,7 +139,7 @@ final class ConfigRules
                 ? null
                 : Message::format(Message::SUBCLASS, ['class' => Schema::class]),
             'channel' => self::enumCase(Channel::class),
-            'description' => self::string(nullable: true),
+            'description' => fn (mixed $v): ?string => $v === null || self::matches('description', $v) ? null : Message::DESCRIPTION,
             'subject_types' => $this->subjects->subjectTypes($subjects),
             'requires_auth' => self::boolean(),
             'ability' => self::string(nullable: true),

@@ -46,7 +46,7 @@ Run them before writing the code and check that they fail for the right reason.
 | `composer test` | `tests/Unit` and `tests/Feature`, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` |
-| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export`, `src/Config`, `src/Registry` and `src/Schemas` |
+| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export`, `src/Config`, `src/Registry`, `src/Schemas`, `src/Tracking`, `src/Writing` and `src/Auth` |
 
 ### The `performance` group
 
@@ -78,7 +78,11 @@ minimum covered MSI of 95%:
 - config validation (`src/Config`), which decides whether a config is valid, and so whether
   anything is tracked;
 - the event registry (`src/Registry`), which decides which events a route tracks;
-- the schemas (`src/Schemas`), whose rules decide what each default event stores.
+- the schemas (`src/Schemas`), whose rules decide what each default event stores;
+- the tracker (`src/Tracking`), which decides in what order the switches and checks run, and
+  how each failure ends;
+- the writer (`src/Writing`), which sets every column of a row;
+- the default user resolver (`src/Auth`), which decides whose guard is read.
 
 Declarations and wiring (enums, contracts, exceptions, the facade and the service provider) are
 left out: their mutants mostly can't change behaviour, and integration tests cover them. Add a
@@ -98,6 +102,31 @@ failed last; it deletes caches older than 30 days. A run with `--debug`, or one 
 leaves everything in place. The config sets no `tmpDir` because Infection splits its options at
 spaces, so a temp folder whose path contains a space (such as one inside a repository cloned under
 a folder name with a space) breaks the run.
+
+### Tracking tests
+
+Tests that write rows extend `Tests\Feature\Tracking\TrackingTestCase`. It runs Spatie's own
+migrations and creates tables for the fixture models (`Fixtures\User`, `Fixtures\Dataset`,
+`Fixtures\Enquiry`) in the in-memory database, and its `publishWith()` publishes the stub with
+some keys changed. Event fields are changed through its second argument, because an event
+key's `.` can't be part of a dot-notation path.
+
+- **Every entry point behaves the same.** `EntryPointsTest` runs each step of the tracker's
+  flow (config, switches, event, properties, subject, drivers, write, causer) through every
+  entry point: `track()`, `custom()` and the five verbs, using a data provider. An entry point
+  that stops following the shared flow fails on its own row. A new entry point is added to its
+  provider, and a new step to the flow gets a test there. The steps' details are tested once,
+  through one entry point, in the other tracking tests.
+- **Row-format tests are regression guards.** `RowFormatTest` asserts every `activity_log`
+  column for each default event: the row format is what reports depend on, so any change to it
+  shows up as a failing test. A new default event gets a row-format test.
+- **Write errors** are caused by dropping the `activity_log` table. `ActivityWriter` is `final`
+  and isn't mocked.
+- **Values in errors.** Tests of a failure pass a sentinel value and assert that it appears in no
+  result, message or report.
+- **Octane.** `OctaneSandboxTest` builds the tracker, then makes a copy of the application the
+  current container, as Octane does for each request, and checks that the copy's bindings are
+  used. A long-lived class that resolves per-request objects gets a test like it.
 
 ### No raw SQL
 
