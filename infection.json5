@@ -7,7 +7,8 @@
             "src/Rules"
         ]
     },
-    "tmpDir": "build/infection/tmp",
+    // No tmpDir: Infection then uses the system temp folder. A tmpDir inside the repository breaks
+    // when its path has a space, because Infection splits the coverage path at it.
     "logs": {
         "text": "build/infection/infection.log",
         "summary": "build/infection/summary.log"
@@ -15,7 +16,7 @@
     "mutators": {
         "@default": true
     },
-    "minCoveredMsi": 90,
+    "minCoveredMsi": 95,
     "testFramework": "phpunit",
     // The performance group is left out: mutation testing makes its timings meaningless.
     "testFrameworkOptions": "--exclude-group=performance"

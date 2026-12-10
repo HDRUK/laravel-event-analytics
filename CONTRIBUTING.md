@@ -29,7 +29,7 @@ other database.
 | `composer test` | The test suite, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` (reported, not enforced) |
-| `composer mutate` | Infection over `src/Security` and `src/Rules`, with a minimum covered MSI of 90% |
+| `composer mutate` | Infection over `src/Security` and `src/Rules`, with a minimum covered MSI of 95% |
 | `composer urls` | The URL report: every URL, `www.` hostname and email address in the repository |
 | `composer check` | `lint`, `analyse`, `test`, `test:performance`, `mutate`, `composer validate --strict` and `composer audit`, stopping at the first failure |
 

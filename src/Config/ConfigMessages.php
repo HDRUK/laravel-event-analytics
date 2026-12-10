@@ -34,6 +34,14 @@ final class ConfigMessages
 
     public const EVENT_SCHEMA_REQUIRED = 'event ":event": schema is required.';
 
+    public const SCHEMA_RULE = 'event ":event": property ":property": rule ":rule" is outside the exportable rule subset: :reason.';
+
+    public const SCHEMA_PROPERTY = 'event ":event": property ":property": :reason.';
+
+    public const SCHEMA_RULES_THREW = 'event ":event": building the schema\'s rules threw :exception; rules() must build its rules without side effects or database queries.';
+
+    public const SCHEMA_RULES_QUERIED = 'event ":event": the schema\'s rules() queried the database (queries run: :count); rules() must build its rules without side effects or database queries.';
+
     public const EVENT_KEY_FORMAT = 'event ":event": the key must be '.EventDefinition::KEY_FORMAT.'.';
 
     // ── What a value must be (the :expected part of a problem) ───────────────

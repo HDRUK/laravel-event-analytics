@@ -8,7 +8,7 @@ namespace Hdruk\EventAnalytics\Schemas;
 class EmptySchema extends Schema
 {
     /**
-     * @return array<string, mixed>
+     * @return array<non-empty-string, string|object|list<string|object>>
      */
     public function rules(): array
     {
