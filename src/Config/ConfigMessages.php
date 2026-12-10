@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Config;
 
 use Hdruk\EventAnalytics\Registry\EventDefinition;
+use InvalidArgumentException;
 
 /**
  * Every message the config validator produces, in one place.
@@ -110,15 +111,27 @@ final class ConfigMessages
      * Fills a message's placeholders in one pass, so placeholder-like text in a key is never
      * itself replaced.
      *
+     * Every problem and notice must say something, so a message that formats to nothing (one made
+     * only of placeholders, all filled with empty text) throws.
+     *
+     * @param  non-empty-string  $message
      * @param  array<string, string|int>  $replace  placeholder name (without the colon) => text
+     * @return non-empty-string
+     *
+     * @throws InvalidArgumentException when the message formats to an empty string
      */
     public static function format(string $message, array $replace = []): string
     {
         $pairs = [];
         foreach ($replace as $name => $text) {
-            $pairs[":$name"] = (string) $text;
+            $pairs[":$name"] = $text;
         }
 
-        return strtr($message, $pairs);
+        $formatted = strtr($message, $pairs);
+        if ($formatted === '') {
+            throw new InvalidArgumentException("The message \"$message\" formats to an empty string.");
+        }
+
+        return $formatted;
     }
 }

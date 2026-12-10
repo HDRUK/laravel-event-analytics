@@ -29,7 +29,7 @@ other database.
 | `composer test` | The test suite, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` (reported, not enforced) |
-| `composer mutate` | Infection over `src/Security` and `src/Rules`, with a minimum covered MSI of 95% |
+| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export` and `src/Config`, with a minimum covered MSI of 95% |
 | `composer urls` | The URL report: every URL, `www.` hostname and email address in the repository |
 | `composer check` | `lint`, `analyse`, `test`, `test:performance`, `mutate`, `composer validate --strict` and `composer audit`, stopping at the first failure |
 
@@ -93,11 +93,13 @@ a key:
 1. **The stub**, `config/event-analytics.php`: the key, its default and a comment explaining it.
 2. **The default**, `src/Config/ConfigDefaults.php`: the value a project gets when the key is
    missing. A test fails if it doesn't match the stub.
-3. **The validation rule**, in `src/Config/ConfigValidator.php`: `rules()` for top-level keys,
-   `eventRules()` for per-event keys. Reuse the existing rule helpers (`boolean()`, `integer()`,
-   `string()`, `implementing()` and so on) where one fits. A key checked against a regular
-   expression gets its pattern in the `PATTERNS` constant, ending in `$/D`, and uses
-   `pattern('<name>', …)`.
+3. **The validation rule**, in `src/Config/ConfigRules.php`: `rules()` for top-level keys,
+   `routeRules()` for the route keys, and `eventRules()` for per-event keys. Reuse the existing
+   rule helpers (`boolean()`, `integer()`, `string()`, `implementing()` and so on) where one fits.
+   A key checked against a regular expression gets its pattern in the `PATTERNS` constant, ending
+   in `$/D`, and uses `pattern('<name>', …)`. The `subjects` and `subject_types` rules are in
+   `SubjectRules`, and the checks on each event's schema in `SchemaRules`. `ConfigValidator`
+   walks the config with these rules; it changes only if the walk itself does.
 4. **The message**, `src/Config/ConfigMessages.php`, only if no existing message fits. Messages
    name the key and what it must be, never the value.
 5. **The coverage entry**, `tests/Feature/Config/ConfigCoverageTest.php`: the tests that prove

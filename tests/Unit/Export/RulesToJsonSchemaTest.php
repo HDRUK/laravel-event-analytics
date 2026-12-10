@@ -127,6 +127,15 @@ final class RulesToJsonSchemaTest extends TestCase
         );
     }
 
+    public function test_item_rules_without_a_list_are_one_problem_and_not_checked_themselves(): void
+    {
+        // They are skipped: their own rules only matter once the property is a list.
+        $this->assertSame(
+            [['property' => self::ITEMS, 'rule' => null, 'reason' => 'field.* rules need a list rule on '.self::PROPERTY]],
+            $this->converter()->problems([self::PROPERTY => ['string'], self::ITEMS => ['url']]),
+        );
+    }
+
     public function test_item_rules_with_no_rules_for_the_property_are_a_problem(): void
     {
         $this->assertSame(
@@ -167,6 +176,7 @@ final class RulesToJsonSchemaTest extends TestCase
         yield 'a wildcard inside a name' => ['fi*eld'];
         yield 'a leading dot' => ['.field'];
         yield 'a trailing dot' => ['field.'];
+        yield 'a list\'s values with a trailing newline' => ["field.*\n"];
     }
 
     #[DataProvider('pathsOutsideTheSubset')]
@@ -246,6 +256,8 @@ final class RulesToJsonSchemaTest extends TestCase
         yield 'SafeText' => [[new SafeText(40)], (new SafeText(40))->toJsonSchema()];
         yield 'pipe-separated' => ['string|max:5', ['type' => 'string', 'maxLength' => 5]];
         yield 'an empty rule, skipped as Laravel skips it' => ['string||max:5|', ['type' => 'string', 'maxLength' => 5]];
+        yield 'a rule of spaces only, skipped as Laravel skips it' => ['string| |max:5', ['type' => 'string', 'maxLength' => 5]];
+        yield 'a space before a rule name, trimmed as Laravel trims it' => ['string| max:5', ['type' => 'string', 'maxLength' => 5]];
         yield 'upper-case rule names, as Laravel accepts' => [['STRING', 'Max:5'], ['type' => 'string', 'maxLength' => 5]];
     }
 

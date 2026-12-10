@@ -1,10 +1,14 @@
 {
     "$schema": "vendor/infection/infection/resources/schema.json",
-    // Mutation testing covers only the input-hardening defences: the sanitiser and the rule classes.
+    // Mutation testing covers the input-hardening defences (the sanitiser and the rule classes),
+    // the export of interaction schemas, and config validation: the code that decides what input
+    // and what config are accepted, where line coverage alone missed real gaps.
     "source": {
         "directories": [
             "src/Security",
-            "src/Rules"
+            "src/Rules",
+            "src/Export",
+            "src/Config"
         ]
     },
     // No tmpDir: Infection then uses the system temp folder. A tmpDir inside the repository breaks
@@ -14,7 +18,44 @@
         "summary": "build/infection/summary.log"
     },
     "mutators": {
-        "@default": true
+        "@default": true,
+        // Each entry below ignores one line's mutant that can't change behaviour, with the reason.
+        // Match the line exactly, so no other mutant is hidden. A new entry needs a reason too.
+        "CastString": {
+            "ignoreSourceCodeByRegex": [
+                // An array key cast for a string parameter: without strict_types, PHP converts an
+                // integer key to the same string anyway.
+                "\\$this->inspectEvent\\(\\(string\\) \\$key, .*",
+                "\\$property = \\(string\\) \\$property;"
+            ]
+        },
+        "LessThan": {
+            "ignoreSourceCodeByRegex": [
+                // An equal version returns earlier, so < and <= never differ here.
+                "return \\[Message::format\\(\\$version < \\$current \\? .*"
+            ]
+        },
+        "UnwrapArrayValues": {
+            "ignoreSourceCodeByRegex": [
+                // The broken cases' keys never reach a message; array_values() makes them a list
+                // for the type.
+                "\\? array_values\\(array_filter\\(\\$subjects::cases\\(\\), .*"
+            ]
+        },
+        "PregMatchRemoveFlags": {
+            "ignoreSourceCodeByRegex": [
+                // A max or min parameter: Laravel's parser already drops a trailing newline, so
+                // the D flag never changes the match. Kept so every pattern here ends in $/D.
+                ".*preg_match\\('/\\^-\\?\\\\d\\+\\$/D', \\$param\\) !== 1.*"
+            ]
+        },
+        "ArrayItemRemoval": {
+            "ignoreSourceCodeByRegex": [
+                // The placeholder schema for a Rule::enum that isn't backed: its problem already
+                // stops the export, so the placeholder is never output.
+                "return \\['type' => 'string'\\];"
+            ]
+        }
     },
     "minCoveredMsi": 95,
     "testFramework": "phpunit",

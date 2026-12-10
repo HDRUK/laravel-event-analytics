@@ -306,7 +306,7 @@ final class RulesToJsonSchema
         foreach ($limits as $rule) {
             $name = self::ruleName($rule);
             $keyword = self::LIMITS[$type][$name] ?? null;
-            $param = (string) (ValidationRuleParser::parse($rule)[1][0] ?? '');
+            $param = ValidationRuleParser::parse($rule)[1][0] ?? '';
 
             if ($keyword === null || isset($schema[$keyword]) || preg_match('/^-?\d+$/D', $param) !== 1) {
                 $this->addProblem($property, $name, 'max and min take a whole number, at most once each, and only on a string, integer or list');
@@ -447,7 +447,7 @@ final class RulesToJsonSchema
 
         $parsed = ValidationRuleParser::parse($rule)[0];
 
-        return in_array($parsed, ['Integer', 'Boolean'], true) ? strtolower($parsed) : strtolower(trim(explode(':', $rule, 2)[0]));
+        return in_array($parsed, ['Integer', 'Boolean'], true) ? strtolower($parsed) : strtolower(trim(explode(':', $rule)[0]));
     }
 
     /**

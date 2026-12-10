@@ -46,7 +46,7 @@ Run them before writing the code and check that they fail for the right reason.
 | `composer test` | `tests/Unit` and `tests/Feature`, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` |
-| `composer mutate` | Infection over `src/Security` and `src/Rules` |
+| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export` and `src/Config` |
 
 ### The `performance` group
 
@@ -69,10 +69,21 @@ number should be rejected in review.
 
 ### Mutation testing
 
-Infection mutates the security code (the input sanitiser in `src/Security` and the hardened rule
-classes in `src/Rules`) and requires a minimum covered MSI of 95%. These classes are the
-package's defences against untrusted front-end input, so a test that runs them without checking
-their behaviour is a real risk. Mutation testing finds such tests; line coverage doesn't.
+Infection mutates the code that decides what input and what config are accepted, and requires a
+minimum covered MSI of 95%:
+
+- the input sanitiser (`src/Security`) and the hardened rule classes (`src/Rules`): the
+  package's defences against untrusted front-end input;
+- the schema export (`src/Export`), which decides what front-ends accept;
+- config validation (`src/Config`), which decides whether a config is valid, and so whether
+  anything is tracked.
+
+A test that runs this code without checking its behaviour is a real risk. Mutation testing finds
+such tests; line coverage doesn't.
+
+A surviving mutant gets a test, unless it can't change behaviour (a cast PHP makes anyway, say).
+Then it gets an entry in `infection.json5` that matches its exact line, with a comment giving the
+reason, so no other mutant on that line or elsewhere is hidden.
 Infection writes its temporary files to the system temp folder (`<temp>/infection`, shared by
 every project on the machine that uses Infection's default) and its logs to `build/infection`.
 After a run that finishes, Infection deletes its temporary files except PHPUnit's result caches
