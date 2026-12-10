@@ -24,8 +24,7 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   key, and the first failure logs one error line. Values are never included in messages.
 - Missing config keys take the package defaults; unknown keys are ignored.
 - The tracked-events and schema routes, registered from the `http.routes` keys when the config
-  is published and those keys are valid. The schema route answers 404 until its endpoint is
-  built.
+  is published and those keys are valid.
 - The `TrackingGate`, `EventSettingsRepository`, `ResolvesTrackingUser`, `SanitisesInput` and
   `TrackableSubject` contracts, with `ConfigTrackingGate`, `PennantTrackingGate` and the
   read-only `ConfigEventSettingsRepository`.
@@ -101,3 +100,11 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   app. Spatie's logging switched off at runtime (`activity()->disableLogging()`) now counts as
   tracking off, like `activitylog.enabled` false: calls are skipped quietly, not reported as
   failed writes.
+- The schema route, `GET {prefix}/tracked_events/schemas` (off by default), for front-end
+  servers: the enabled `interaction` events, in config order, each with its names,
+  `requires_auth`, `subject_types` and its properties' JSON Schema, and a `version` (the
+  SHA-256 of the events) to tell when to refresh. `SchemaExporter` builds it, and decides which
+  events may be sent over HTTP, so the route and the endpoint always agree.
+- `VerifyServerToken`, second on the schema route: a request without the configured token in
+  `X-Event-Analytics-Token` gets an undefined route's 404, and with no token configured every
+  request does.

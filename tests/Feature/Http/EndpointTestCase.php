@@ -36,6 +36,9 @@ abstract class EndpointTestCase extends TrackingTestCase
 
     protected const SUBJECT_PROPERTIES = ['source_path' => '/collections/1'];
 
+    /** The headers a front-end server sends: a JSON body, and JSON wanted back. */
+    protected const JSON_HEADERS = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
+
     protected function getEnvironmentSetUp($app): void
     {
         parent::getEnvironmentSetUp($app);
@@ -65,7 +68,7 @@ abstract class EndpointTestCase extends TrackingTestCase
      */
     protected function send(string $body, string $uri = self::URI, array $server = []): TestResponse
     {
-        return $this->call('POST', $uri, [], [], [], [...['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], ...$server], $body);
+        return $this->call('POST', $uri, [], [], [], [...self::JSON_HEADERS, ...$server], $body);
     }
 
     /**
@@ -80,22 +83,23 @@ abstract class EndpointTestCase extends TrackingTestCase
     }
 
     /**
-     * The response an undefined route gives the same request: what every hidden 404 must equal.
+     * The response an undefined route gives a request with this method: what every hidden 404
+     * must equal.
      */
-    protected function undefinedRouteResponse(): TestResponse
+    protected function undefinedRouteResponse(string $method = 'POST'): TestResponse
     {
-        return $this->send('{}', self::UNDEFINED_URI);
+        return $this->call($method, self::UNDEFINED_URI, [], [], [], self::JSON_HEADERS, '{}');
     }
 
     /**
-     * Asserts the response is the host's standard 404: what an undefined route at the endpoint's
+     * Asserts the response is the host's standard 404: what an undefined route at the route's
      * path would give. Laravel's 404 names the path, so the other URL's is compared with its
-     * path swapped for the endpoint's.
+     * path swapped for the route's.
      */
-    protected function assertHidden(TestResponse $response): void
+    protected function assertHidden(TestResponse $response, string $uri = self::URI, string $method = 'POST'): void
     {
-        $undefined = $this->undefinedRouteResponse();
-        $expected = str_replace(ltrim(self::UNDEFINED_URI, '/'), ltrim(self::URI, '/'), $undefined->getContent() ?: '');
+        $undefined = $this->undefinedRouteResponse($method);
+        $expected = str_replace(ltrim(self::UNDEFINED_URI, '/'), ltrim($uri, '/'), $undefined->getContent() ?: '');
 
         $response->assertNotFound();
         $this->assertSame([$undefined->headers->get('Content-Type'), $expected], [$response->headers->get('Content-Type'), $response->getContent()]);

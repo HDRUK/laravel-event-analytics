@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Tests\Feature;
 
 use Hdruk\EventAnalytics\Http\Middleware\EnsureTrackingEnabled;
+use Hdruk\EventAnalytics\Http\Middleware\VerifyServerToken;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
@@ -81,6 +82,8 @@ final class RouteRegistrationTest extends TestCase
         $this->assertNotNull($schemas);
         $this->assertSame('api/tracked_events/schemas', $schemas->uri());
         $this->assertSame(['GET', 'HEAD'], $schemas->methods());
+        // The token check always runs second, ahead of the configured middleware.
+        $this->assertSame([EnsureTrackingEnabled::class, VerifyServerToken::class, 'api'], $schemas->middleware());
     }
 
     #[DefineEnvironment('publishWithCustomRouteKeys')]
@@ -96,7 +99,7 @@ final class RouteRegistrationTest extends TestCase
         $schemas = $this->route(self::CUSTOM_SCHEMAS_NAME);
         $this->assertNotNull($schemas);
         $this->assertSame('tracking/events/schemas', $schemas->uri());
-        $this->assertSame([EnsureTrackingEnabled::class, ...self::CUSTOM_SCHEMAS_MIDDLEWARE], $schemas->middleware());
+        $this->assertSame([EnsureTrackingEnabled::class, VerifyServerToken::class, ...self::CUSTOM_SCHEMAS_MIDDLEWARE], $schemas->middleware());
     }
 
     #[DefineEnvironment('publishWithAnEmptyPrefix')]

@@ -10,6 +10,7 @@ use Hdruk\EventAnalytics\Tests\Feature\Http\CheckOrderTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\EnvelopeTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\InputHardeningTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\RateLimitTest;
+use Hdruk\EventAnalytics\Tests\Feature\Http\SchemaRouteTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\TrackingOffTest;
 use Hdruk\EventAnalytics\Tests\Feature\Registry\EventRegistryTest;
 use Hdruk\EventAnalytics\Tests\Feature\RouteRegistrationTest;
@@ -75,6 +76,7 @@ final class ConfigCoverageTest extends TestCase
         $checks = CheckOrderTest::class;
         $limits = RateLimitTest::class;
         $off = TrackingOffTest::class;
+        $schemaRoute = SchemaRouteTest::class;
 
         return [
             'config_version' => [
@@ -181,12 +183,21 @@ final class ConfigCoverageTest extends TestCase
             'http.routes.schemas.enabled' => [
                 "$routes::test_the_schema_route_is_off_by_default",
                 "$routes::test_both_routes_are_registered_when_enabled",
+                "$off::test_the_schema_route_is_absent_while_disabled",
             ],
             'http.routes.schemas.prefix' => ["$routes::test_a_custom_prefix_path_name_and_middleware_are_used"],
             'http.routes.schemas.path' => ["$routes::test_a_custom_prefix_path_name_and_middleware_are_used"],
             'http.routes.schemas.name' => ["$routes::test_a_custom_prefix_path_name_and_middleware_are_used"],
-            'http.routes.schemas.middleware' => self::PENDING,
-            'http.routes.schemas.token' => self::PENDING,
+            // As for the tracked-events route, after the package's own checks: here the token too.
+            'http.routes.schemas.middleware' => [
+                "$routes::test_a_custom_prefix_path_name_and_middleware_are_used",
+                "$schemaRoute::test_the_token_is_checked_before_the_configured_middleware",
+            ],
+            'http.routes.schemas.token' => [
+                "$schemaRoute::test_a_missing_or_wrong_token_gets_the_404_and_nothing_is_reported",
+                "$schemaRoute::test_the_token_is_read_from_the_config_not_the_environment",
+                "$schemaRoute::test_the_enabled_interaction_events_are_listed_in_config_order",
+            ],
             'subjects' => [
                 "$entryPoints::test_a_valid_call_writes_its_event_with_the_subject_and_the_signed_in_causer",
                 "$entryPoints::test_a_subject_of_the_wrong_class_fails_for_a_verb_only",

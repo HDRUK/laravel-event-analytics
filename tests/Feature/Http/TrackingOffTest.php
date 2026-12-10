@@ -76,6 +76,15 @@ final class TrackingOffTest extends EndpointTestCase
         Exceptions::assertNothingReported();
     }
 
+    public function test_the_schema_route_is_absent_while_disabled(): void
+    {
+        // Off by default, so never registered: whatever is sent, the host's own 404.
+        $uri = '/api/tracked_events/schemas';
+        config(['event-analytics.http.routes.schemas.token' => 'fixture-schema-token-3c9e']);
+
+        $this->assertHidden($this->call('GET', $uri, [], [], [], [...self::JSON_HEADERS, 'HTTP_X_EVENT_ANALYTICS_TOKEN' => 'fixture-schema-token-3c9e']), $uri, 'GET');
+    }
+
     public function test_a_config_removed_after_boot_gets_the_404(): void
     {
         config(['event-analytics' => null]);
