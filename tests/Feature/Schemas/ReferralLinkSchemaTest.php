@@ -18,6 +18,8 @@ final class ReferralLinkSchemaTest extends DefaultSchemaTestCase
     {
         yield 'an unknown destination' => [self::referral(['destination' => 'elsewhere']), 'destination'];
         yield 'a javascript: URL' => [self::referral(['destination_url' => 'javascript:alert(1)']), 'destination_url'];
+        yield 'no destination' => [array_diff_key(self::referral(), ['destination' => true]), 'destination'];
+        yield 'no destination URL' => [array_diff_key(self::referral(), ['destination_url' => true]), 'destination_url'];
         yield 'no source path' => [array_diff_key(self::referral(), ['source_path' => true]), 'source_path'];
     }
 

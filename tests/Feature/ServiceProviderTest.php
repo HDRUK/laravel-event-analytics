@@ -14,12 +14,25 @@ use Orchestra\Testbench\Attributes\DefineEnvironment;
 
 final class ServiceProviderTest extends TestCase
 {
+    private const MIGRATION_STUB = __DIR__.'/../../database/migrations/create_tracked_event_settings_table.php.stub';
+
+    private const MIGRATION_NAME = '_create_tracked_event_settings_table.php';
+
+    /** A migration published earlier, as a project that already ran vendor:publish has it. */
+    private const PUBLISHED_MIGRATION = '2026_01_01_000000'.self::MIGRATION_NAME;
+
     private string $configPath;
+
+    private string $databasePath;
 
     protected function tearDown(): void
     {
         if (isset($this->configPath)) {
             (new Filesystem)->deleteDirectory($this->configPath);
+        }
+
+        if (isset($this->databasePath)) {
+            (new Filesystem)->deleteDirectory($this->databasePath);
         }
 
         parent::tearDown();
@@ -41,7 +54,27 @@ final class ServiceProviderTest extends TestCase
         $this->assertNull(config(self::CONFIG_KEY.'.events'));
     }
 
+    #[DefineEnvironment('useTemporaryDatabasePathWithThePublishedMigration')]
+    public function test_publishing_the_migration_again_does_not_add_a_second_copy(): void
+    {
+        // A second copy would try to create the table again, and fail the project's migrations.
+        $this->artisan('vendor:publish', ['--tag' => 'event-analytics-migrations'])->assertSuccessful();
+
+        $this->assertSame([self::PUBLISHED_MIGRATION], $this->publishedMigrations());
+    }
+
     // ── Happy path ───────────────────────────────────────────────────────────
+
+    #[DefineEnvironment('useTemporaryDatabasePath')]
+    public function test_vendor_publish_copies_the_settings_migration_with_a_dated_name(): void
+    {
+        $this->artisan('vendor:publish', ['--tag' => 'event-analytics-migrations'])->assertSuccessful();
+
+        $published = $this->publishedMigrations();
+        $this->assertCount(1, $published);
+        $this->assertMatchesRegularExpression('/^\d{4}_\d{2}_\d{2}_\d{6}'.preg_quote(self::MIGRATION_NAME, '/').'$/D', $published[0]);
+        $this->assertFileEquals(self::MIGRATION_STUB, $this->databasePath.'/migrations/'.$published[0]);
+    }
 
     #[DefineEnvironment('useTemporaryConfigPath')]
     public function test_vendor_publish_copies_the_stub_into_the_project_config_directory(): void
@@ -87,6 +120,27 @@ final class ServiceProviderTest extends TestCase
         $this->assertInstanceOf(EventTracker::class, $tracker);
         $this->assertSame($tracker, $this->app->make(EventTracker::class));
         $this->assertSame($tracker, EventAnalytics::getFacadeRoot());
+    }
+
+    protected function useTemporaryDatabasePath($app): void
+    {
+        $this->databasePath = sys_get_temp_dir().'/event-analytics-database-'.bin2hex(random_bytes(6));
+        mkdir($this->databasePath.'/migrations', recursive: true);
+        $app->useDatabasePath($this->databasePath);
+    }
+
+    protected function useTemporaryDatabasePathWithThePublishedMigration($app): void
+    {
+        $this->useTemporaryDatabasePath($app);
+        copy(self::MIGRATION_STUB, $this->databasePath.'/migrations/'.self::PUBLISHED_MIGRATION);
+    }
+
+    /**
+     * @return list<string> the file names in the project's migrations folder
+     */
+    private function publishedMigrations(): array
+    {
+        return array_values(array_diff(scandir($this->databasePath.'/migrations') ?: [], ['.', '..']));
     }
 
     protected function useTemporaryConfigPath($app): void

@@ -3,8 +3,12 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Config;
 
 use Hdruk\EventAnalytics\Registry\EventDefinition;
+use Hdruk\EventAnalytics\Tests\Feature\DriverBindingTest;
+use Hdruk\EventAnalytics\Tests\Feature\Gates\ConfigTrackingGateTest;
+use Hdruk\EventAnalytics\Tests\Feature\Gates\PennantTrackingGateTest;
 use Hdruk\EventAnalytics\Tests\Feature\Registry\EventRegistryTest;
 use Hdruk\EventAnalytics\Tests\Feature\RouteRegistrationTest;
+use Hdruk\EventAnalytics\Tests\Feature\Settings\DatabaseEventSettingsRepositoryTest;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -35,6 +39,10 @@ final class ConfigCoverageTest extends TestCase
     {
         $routes = RouteRegistrationTest::class;
         $registry = EventRegistryTest::class;
+        $drivers = DriverBindingTest::class;
+        $configGate = ConfigTrackingGateTest::class;
+        $pennantGate = PennantTrackingGateTest::class;
+        $databaseSettings = DatabaseEventSettingsRepositoryTest::class;
 
         return [
             'config_version' => [
@@ -43,14 +51,40 @@ final class ConfigCoverageTest extends TestCase
                 ConfigValidatorTest::class.'::test_a_lower_config_version_is_a_notice_not_a_problem',
                 ConfigValidatorTest::class.'::test_a_higher_config_version_is_a_notice_not_a_problem',
             ],
-            'global.driver' => self::PENDING,
-            'global.tracking_enabled' => self::PENDING,
-            'global.attribution_enabled' => self::PENDING,
-            'global.pennant.tracking_flag' => self::PENDING,
-            'global.pennant.attribution_flag' => self::PENDING,
-            'settings.driver' => self::PENDING,
-            'settings.cache_store' => self::PENDING,
-            'settings.cache_ttl' => self::PENDING,
+            // The tracker's own tests (whether a row is written, and with a causer) are added
+            // to the switches' entries when it is built.
+            'global.driver' => [
+                "$drivers::test_the_configured_driver_class_is_resolved_from_the_container",
+                "$drivers::test_missing_driver_keys_use_the_default_drivers",
+            ],
+            'global.tracking_enabled' => [
+                "$configGate::test_the_switches_are_the_configured_values",
+                "$configGate::test_missing_switches_take_their_default_of_on",
+            ],
+            'global.attribution_enabled' => [
+                "$configGate::test_the_switches_are_the_configured_values",
+                "$configGate::test_missing_switches_take_their_default_of_on",
+            ],
+            'global.pennant.tracking_flag' => [
+                "$pennantGate::test_the_switches_are_the_configured_flags_defined_in_code",
+                "$pennantGate::test_a_flag_neither_defined_nor_stored_is_a_driver_error_naming_its_config_key",
+            ],
+            'global.pennant.attribution_flag' => [
+                "$pennantGate::test_the_switches_are_the_configured_flags_defined_in_code",
+                "$pennantGate::test_a_flag_neither_defined_nor_stored_is_a_driver_error_naming_its_config_key",
+            ],
+            'settings.driver' => [
+                "$drivers::test_the_configured_driver_class_is_resolved_from_the_container",
+                "$drivers::test_missing_driver_keys_use_the_default_drivers",
+            ],
+            'settings.cache_store' => [
+                "$databaseSettings::test_reads_are_cached_in_the_configured_store",
+                "$databaseSettings::test_a_null_cache_store_uses_the_default_store",
+            ],
+            'settings.cache_ttl' => [
+                "$databaseSettings::test_a_cached_read_expires_after_the_cache_ttl",
+                "$databaseSettings::test_a_cache_ttl_of_zero_turns_the_cache_off",
+            ],
             'strict' => self::PENDING,
             'write_mode' => self::PENDING,
             'queue.connection' => self::PENDING,

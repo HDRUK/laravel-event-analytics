@@ -94,6 +94,47 @@ final class EventRegistryTest extends TestCase
         $this->assertSame(0, $validator->fullValidations);
     }
 
+    public function test_malformed_route_patterns_in_an_invalid_config_are_skipped_without_validating(): void
+    {
+        // Route lookups read the config without validating it, so they must survive any shape.
+        $validator = new CountingConfigValidator;
+        $this->app->instance(ConfigValidator::class, $validator);
+        $config = self::withEvents(self::events());
+        $config['events'][self::VIEWED]['routes'] = [['datasets.index'], '', 5];
+        $config['events'][self::LISTED]['routes'] = self::INDEX_ROUTE;
+        $config['events']['broken.entry'] = FixtureSchema::class;
+        $this->publish($config);
+
+        $this->assertSame([], $this->registry()->forRouteName(self::UNTRACKED_ROUTE));
+        $this->assertSame(0, $validator->fullValidations);
+    }
+
+    public function test_a_malformed_route_pattern_does_not_hide_the_events_later_patterns(): void
+    {
+        // The route is still tracked, so the invalid config is found and throws, rather than
+        // the route silently going untracked.
+        $config = self::withEvents(self::events());
+        $config['events'][self::VIEWED]['routes'] = [['datasets.index'], self::UNTRACKED_ROUTE];
+        $this->publish($config);
+
+        $this->expectException(InvalidConfigException::class);
+
+        $this->registry()->forRouteName(self::UNTRACKED_ROUTE);
+    }
+
+    public function test_the_route_index_is_built_once_per_process(): void
+    {
+        $this->publish(self::withEvents(self::events()));
+        $registry = $this->registry();
+        $registry->forRouteName(self::INDEX_ROUTE);
+
+        $config = self::withEvents(self::events());
+        $config['events'][self::LISTED]['routes'][] = self::UNTRACKED_ROUTE;
+        $this->publish($config);
+
+        $this->assertSame([], $registry->forRouteName(self::UNTRACKED_ROUTE));
+    }
+
     public function test_a_tracked_route_triggers_validation(): void
     {
         $validator = new CountingConfigValidator;
@@ -284,6 +325,16 @@ final class EventRegistryTest extends TestCase
         // Two events match the index route: VIEWED by its wildcard, LISTED by the exact name.
         $this->assertSame([self::VIEWED, self::LISTED], self::keys($registry->forRouteName(self::INDEX_ROUTE)));
         $this->assertSame([], $registry->forRouteName(self::UNTRACKED_ROUTE));
+    }
+
+    public function test_every_pattern_of_an_event_is_indexed_whatever_its_order(): void
+    {
+        // An exact name listed after a wildcard that doesn't cover it.
+        $config = self::withEvents(self::events());
+        $config['events'][self::VIEWED]['routes'] = ['datasets.*', self::UNTRACKED_ROUTE];
+        $this->publish($config);
+
+        $this->assertSame([self::VIEWED], self::keys($this->registry()->forRouteName(self::UNTRACKED_ROUTE)));
     }
 
     public function test_the_registry_is_one_instance_per_process(): void

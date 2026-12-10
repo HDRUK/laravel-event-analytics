@@ -46,7 +46,7 @@ Run them before writing the code and check that they fail for the right reason.
 | `composer test` | `tests/Unit` and `tests/Feature`, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` |
-| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export` and `src/Config` |
+| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export`, `src/Config`, `src/Registry` and `src/Schemas` |
 
 ### The `performance` group
 
@@ -76,7 +76,13 @@ minimum covered MSI of 95%:
   package's defences against untrusted front-end input;
 - the schema export (`src/Export`), which decides what front-ends accept;
 - config validation (`src/Config`), which decides whether a config is valid, and so whether
-  anything is tracked.
+  anything is tracked;
+- the event registry (`src/Registry`), which decides which events a route tracks;
+- the schemas (`src/Schemas`), whose rules decide what each default event stores.
+
+Declarations and wiring (enums, contracts, exceptions, the facade and the service provider) are
+left out: their mutants mostly can't change behaviour, and integration tests cover them. Add a
+folder when its code makes decisions and a trial run finds real gaps.
 
 A test that runs this code without checking its behaviour is a real risk. Mutation testing finds
 such tests; line coverage doesn't.

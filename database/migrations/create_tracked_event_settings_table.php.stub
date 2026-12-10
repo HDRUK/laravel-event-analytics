@@ -1,0 +1,30 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The per-event overrides read by DatabaseEventSettingsRepository. The table is created on the
+ * activitylog connection (activitylog.database_connection), beside activity_log.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::connection(config('activitylog.database_connection'))->create('tracked_event_settings', function (Blueprint $table): void {
+            $table->id();
+            // log_name.event: up to 64 characters each, and the dot.
+            $table->string('event_key', 129)->unique();
+            // Null: no override, so the event's value in the config applies.
+            $table->boolean('enabled')->nullable();
+            $table->boolean('track_causer')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::connection(config('activitylog.database_connection'))->dropIfExists('tracked_event_settings');
+    }
+};
