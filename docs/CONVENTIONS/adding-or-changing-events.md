@@ -161,6 +161,84 @@ listed for the front-end, so choose who may send it:
 See [the tracking endpoint](../SETUP/configuration.md#the-tracking-endpoint) for each key, and
 [Security](security.md#check-order) for the order the checks run in.
 
+## Tracking routes with middleware
+
+Two middleware track a route's requests for you, after the response has been sent:
+
+- **`track-event:{key}`** tracks the events you list on the routes you add it to:
+  `Route::get('/datasets', ...)->middleware('track-event:datasets.listed')`, or
+  `track-event:datasets.listed,datasets.searched` for more than one. A route group's entry and
+  the route's own are combined, and each event is tracked once per request. An unregistered key
+  is reported as `Failed(unknown_event)`, and the route's other events are still tracked. An
+  entry with no key is a setup error: it throws in strict mode, and otherwise tracks nothing.
+- **`TrackRegisteredRoutes`** tracks every event whose `routes` patterns match the route's name
+  (see [Events](../SETUP/configuration.md#events)). It isn't added to any group: add it
+  yourself, globally or to a group. On a route no event names it costs an in-memory lookup and
+  nothing else, so it is safe to add globally.
+
+Only successful (2xx) and redirect (3xx) responses are tracked. For any other, the route's action
+didn't happen, so nothing is extracted, validated, written or reported. There is no setting to
+track failures: to record one, such as denied access, track a separate `server` event where your
+code handles it.
+
+### Extractors
+
+The event's schema builds the row from the request and the response, with two optional methods
+that receive a `Hdruk\EventAnalytics\Tracking\TrackingContext`:
+
+```php
+final class DatasetsListedSchema extends Schema
+{
+    public function rules(): array
+    {
+        return [
+            'filter_keys' => ['list', 'max:50'],
+            'filter_keys.*' => [new Identifier],
+            'result_ids' => ['list', 'max:500'],
+            'result_ids.*' => ['integer'],
+            'result_total' => ['nullable', 'integer'],
+        ];
+    }
+
+    public function fromHttp(TrackingContext $ctx): array
+    {
+        return [
+            'filter_keys' => array_keys((array) $ctx->query('filter', [])),
+            'result_ids' => $ctx->responseJson('data.*.id') ?? [],
+            'result_total' => $ctx->responseJson('meta.total'),
+        ];
+    }
+
+    public function subjectFromHttp(TrackingContext $ctx): ?Model
+    {
+        return null; // for example $ctx->route('dataset'), a route-bound model
+    }
+}
+```
+
+The context gives `request()`, `response()`, `status()`, `route($param)`, `query($key)`,
+`input($key)` (the body, never the query string or files) and `responseJson($path)`. Keys and
+paths use dot notation, and `responseJson()` accepts `data_get()` wildcards. The rules:
+
+- **What an extractor returns is untrusted.** It is sanitised, then validated against
+  `rules()`, and only keys with a rule are stored. Never return `$request->all()`, a whole
+  response body, passwords, tokens or free text. Use the hardened rule classes for strings
+  from the request (see [Security](security.md#the-rule-classes)).
+- **Extractors run after the response has been sent**, in the same process, so the request and
+  response are never serialised, even for `queue`. They add nothing to the response time but
+  still use the worker, so keep them cheap. The row's time is when the response was served.
+- **`responseJson()` decodes the body once**, the first time it is read. It is `null` for a
+  response that isn't JSON, or is streamed or a file.
+- **A response holds one page.** Its IDs are only that page's: store a total, such as
+  `meta.total`, when reports need the full count. A long list may need the event's own
+  `max_properties_bytes`.
+- **The causer** is the user the resolver finds for the request.
+- **An extractor runs only while tracking and the event are on.** If it throws, the response is
+  unchanged: a `ValidationException` is reported like invalid input, and anything else as
+  `Failed(invalid_properties)` from `fromHttp()` or `Failed(invalid_subject)` from
+  `subjectFromHttp()`, with only the exception's class. In strict mode the middleware throws
+  instead, after the response.
+
 ## Tracking from server code
 
 Use the `EventAnalytics` facade, or inject `Hdruk\EventAnalytics\Tracking\EventTracker`: both

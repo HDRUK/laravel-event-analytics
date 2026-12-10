@@ -10,11 +10,13 @@ use Hdruk\EventAnalytics\Contracts\ResolvesTrackingUser;
 use Hdruk\EventAnalytics\Contracts\SanitisesInput;
 use Hdruk\EventAnalytics\Contracts\TrackingGate;
 use Hdruk\EventAnalytics\Gates\UnknownPennantFlags;
+use Hdruk\EventAnalytics\Http\Middleware\TrackEvent;
 use Hdruk\EventAnalytics\Registry\EventRegistry;
 use Hdruk\EventAnalytics\Security\DefaultInputSanitiser;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Pennant\Events\FeatureUpdated;
 use Laravel\Pennant\Events\FeatureUpdatedForAllScopes;
@@ -58,6 +60,7 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
         }
 
         $this->listenForUnknownPennantFlags();
+        $this->registerMiddlewareAlias();
         $this->registerRoutes();
     }
 
@@ -98,6 +101,18 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
         $events = $this->app->make(Dispatcher::class);
         $events->listen(UnknownFeatureResolved::class, fn (UnknownFeatureResolved $event) => $this->app->make(UnknownPennantFlags::class)->recordUnknown($event));
         $events->listen([FeatureUpdated::class, FeatureUpdatedForAllScopes::class], fn (FeatureUpdated|FeatureUpdatedForAllScopes $event) => $this->app->make(UnknownPennantFlags::class)->recordUpdated($event));
+    }
+
+    /**
+     * Registers `track-event:{key}` when the config is published, valid or not: it is validated on
+     * first use. Without a published config, a route using the alias fails with Laravel's own
+     * error.
+     */
+    private function registerMiddlewareAlias(): void
+    {
+        if ($this->app->make(ConfigValidator::class)->isPublished(config('event-analytics'))) {
+            $this->app->make(Router::class)->aliasMiddleware('track-event', TrackEvent::class);
+        }
     }
 
     /**

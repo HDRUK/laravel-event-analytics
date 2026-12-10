@@ -14,6 +14,10 @@ POST tracked_events
        (off: the undefined-route 404)                     │ size, user, rate limit, envelope,
                                                           │ requires_auth, subject, ability
                                                           ▼
+route hit ──► track-event: / TrackRegisteredRoutes        │
+                handle(): the time; terminate(), after    │
+                the response: status, route name ─────────┤ trackFromHttp(): extraction
+                                                          ▼ after step 4, then sanitising
 server code ──► EventTracker (facade: EventAnalytics)
                  │  1. config valid?           ConfigValidator
                  │  2. tracking on?            Spatie's logging, TrackingGate
@@ -21,18 +25,18 @@ server code ──► EventTracker (facade: EventAnalytics)
                  │  4. event enabled?          EventSettingsRepository
                  │  5. properties valid?       the event's Schema (and a verb's subject)
                  │  6. causer?                 TrackingGate, EventSettingsRepository, ResolvesTrackingUser
-                 │  7. write mode
+                 │  7. write mode              ActivityWriter::writeWithMode()
                  ├─ sync ─────────────────────────────────┐
                  ├─ defer ─► after the response ──────────┤
                  └─ queue ─► WriteTrackedEvent (a worker) ┤
                                                           ▼
-                              ActivityWriter ──► activity() ──► activity_log
+                      ActivityWriter::write() ──► activity() ──► activity_log
 ```
 
 | Component | Role |
 |---|---|
 | `Tracking\EventTracker` | The engine. A singleton, used through the `EventAnalytics` facade or injected. Every entry point runs the steps above, in that order. |
-| `Writing\ActivityWriter` | Writes one row through Spatie's `activity()` builder. The only code that touches Spatie. |
+| `Writing\ActivityWriter` | Writes each row in its write mode (now, after the response, or by dispatching `WriteTrackedEvent`), through Spatie's `activity()` builder. The only code that touches Spatie. |
 | `Jobs\WriteTrackedEvent` | The `queue` write mode's job: writes a `PendingEvent`, retrying a failed write. |
 | `Registry\EventRegistry` | The events in the published config. See [Event registry](event-registry.md). |
 | `Contracts\TrackingGate` | The two global switches: tracking and attribution. |
@@ -45,15 +49,19 @@ server code ──► EventTracker (facade: EventAnalytics)
 | `Http\Controllers\SchemaController` | The schema route (`exportedSchemas()`). See [the schema route](#the-schema-route). |
 | `Export\SchemaExporter` | The exported events and their version, for the schema route. Also decides which events may be sent over HTTP: exactly the ones it exports. |
 | `Export\RulesToJsonSchema` | Converts a schema's rules to JSON Schema, and lists the rules it can't. |
+| `Http\Middleware\TrackEvent` | `track-event:{key}` or `track-event:{key},{key}`: tracks the listed events on a route, after the response. See [the middleware](#the-middleware). |
+| `Http\Middleware\TrackRegisteredRoutes` | Tracks the events whose `routes` match the route's name, after the response. |
+| `Http\Concerns\TracksAfterResponse` | What both middleware share: the time in `handle()`, the status check and the calls to the tracker in `terminate()`. |
+| `Tracking\TrackingContext` | What a schema's extractors read: the request, and the response with its JSON decoded once. |
 | `Http\Concerns\HandlesTrackedEventRequests` | What both controllers share: reporting a tracking failure before answering an undefined route's 404. |
 | `Http\Requests\TrackedEventRequest` | The body's rules: `event`, `subject` and `properties`, and nothing else. A plain class, not a `FormRequest`, so nothing decodes the body before the size check. |
 | `Contracts\SanitisesInput` | Cleans untrusted strings before validation; `Security\DefaultInputSanitiser` by default (`http.sanitiser`). |
 
 ## Rules every path follows
 
-- **One insert path.** Every row is written by `ActivityWriter::write()`, and only
-  `EventTracker` (directly, after the response, or through its job) calls it, after the
-  switches and validation.
+- **One insert path.** Every row is written by `ActivityWriter::write()`: now or after the
+  response through `writeWithMode()`, which only `EventTracker` calls, after the switches and
+  validation; or by the queued job.
 - **The row is exactly what was validated.** The writer sets the subject and causer columns
   from the captured type and ID, without loading either model, so a model's `tapActivity()`
   hook never runs, and Spatie can't fill a description placeholder such as `:causer.name` from
@@ -151,6 +159,30 @@ override if there is one), in config order. These are exactly the events the end
 
 Anything else gets an undefined route's 404: tracking off, the config invalid, a missing or
 wrong token, or the gate or settings repository throwing (reported).
+
+## The middleware
+
+`track-event:{key}` and `TrackRegisteredRoutes` do their work after the response has been sent.
+`handle()` passes the request on and records the time (`track-event:` also collects the
+route's keys, each once, as `terminate()` doesn't get the middleware's parameters);
+`terminate()` does the rest:
+
+1. returns at once for a 4xx or 5xx response, or if `handle()` never ran;
+2. finds the events: the collected keys (all taken by the first `terminate()`), or the events
+   matching the route's name. An unnamed or untracked route stops here, without a query or
+   config validation;
+3. calls `EventTracker::trackFromHttp()` for each, which runs the tracker's steps with the
+   schema's `fromHttp()` and `subjectFromHttp()` after both switches, then the sanitiser, then
+   validation. The causer is the user the resolver finds for the request, and the time is the
+   one `handle()` recorded.
+
+From middleware, `sync` and `defer` both write at once, as the response has gone; `queue`
+dispatches the job. A `sync` row isn't part of any transaction the controller opened, which has
+finished by then. In non-strict mode the middleware never throws; with an unpublished or invalid
+config it writes nothing and logs nothing of its own.
+
+The client doesn't wait for `terminate()` on PHP-FPM, FrankenPHP or Octane. On other servers it
+may.
 
 ## Switch precedence
 

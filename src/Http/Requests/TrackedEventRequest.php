@@ -70,13 +70,15 @@ final class TrackedEventRequest
             ...(self::isJsonObject($subject) ? $this->subjectRules($subjectTypes) : []),
         ]);
         $validator->after(function (Validator $validator) use ($input): void {
+            $errors = $validator->errors();
+
             foreach (array_diff(array_keys($input), self::KEYS) as $key) {
-                $validator->errors()->add("$key", "The $key field is not allowed.");
+                $errors->add("$key", "The $key field is not allowed.");
             }
 
             foreach (self::OBJECT_KEYS as $key) {
                 if (array_key_exists($key, $input) && ! self::isJsonObject($input[$key])) {
-                    $validator->errors()->add($key, "The $key field must be an object.");
+                    $errors->add($key, "The $key field must be an object.");
                 }
             }
         });

@@ -4,27 +4,25 @@ namespace Hdruk\EventAnalytics\Tracking;
 
 use BackedEnum;
 use Carbon\CarbonImmutable;
+use Closure;
 use Hdruk\EventAnalytics\Config\ConfigDefaults;
 use Hdruk\EventAnalytics\Config\ConfigValidator;
 use Hdruk\EventAnalytics\Contracts\EventSettingsRepository;
 use Hdruk\EventAnalytics\Contracts\ResolvesTrackingUser;
+use Hdruk\EventAnalytics\Contracts\SanitisesInput;
 use Hdruk\EventAnalytics\Contracts\TrackableSubject;
 use Hdruk\EventAnalytics\Contracts\TrackingGate;
 use Hdruk\EventAnalytics\Enums\TrackReason;
 use Hdruk\EventAnalytics\Enums\TrackStatus;
-use Hdruk\EventAnalytics\Enums\WriteMode;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Exceptions\UnknownEventException;
-use Hdruk\EventAnalytics\Jobs\WriteTrackedEvent;
 use Hdruk\EventAnalytics\Registry\EventDefinition;
 use Hdruk\EventAnalytics\Registry\EventRegistry;
 use Hdruk\EventAnalytics\Schemas\Schema;
 use Hdruk\EventAnalytics\Settings\EventSettings;
 use Hdruk\EventAnalytics\Writing\ActivityWriter;
-use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -32,10 +30,8 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\ActivityLogStatus;
 use Throwable;
 
-use function Illuminate\Support\defer;
-
 /**
- * Tracks events: every entry point runs the same steps, in this order.
+ * Tracks events: every entry point runs the same steps, in this order (see process()).
  *
  * 1. The config must be published and valid, or InvalidConfigException is thrown whatever the
  *    switches say.
@@ -43,23 +39,23 @@ use function Illuminate\Support\defer;
  *    the tracking gate.
  * 3. The event must be registered.
  * 4. The event's effective `enabled`, which reads the settings driver.
- * 5. The properties, then (verb methods only) the subject's class.
+ * 5. The properties (from middleware: extracted first; untrusted ones are sanitised before
+ *    they are validated), then (verb methods only) the subject's class.
  * 6. The causer: global attribution, then the event's effective `track_causer`, then the
- *    `causer` option or the user the resolver finds for the current request.
- * 7. The write mode.
- * 8. The write.
+ *    `causer` option or the user the resolver finds for the request.
+ * 7. The write, in the event's write mode (ActivityWriter).
  *
  * The switches come before validation, so an event that is switched off never reports or throws
- * for bad input. Bad input (steps 3 and 5) throws in strict mode and is otherwise reported and
- * returned as Failed. A driver error (steps 2, 4 and 6) is Skipped(gate_error) and a write error
- * is Failed(write_error): both are reported, or thrown in strict mode, as a
- * TrackingFailedException, which never holds a value.
+ * for bad input. Each reason has one status (TrackReason::status()). Bad input (an unknown event,
+ * invalid properties or subject) throws as it is in strict mode. Anything else that goes wrong (a
+ * driver, an extractor or the write) throws a TrackingFailedException, which never holds a value.
+ * Otherwise both are reported and returned.
  *
  * The tracker is a singleton, so it may outlive the container it was built with: under Octane each
  * request runs in its own copy of the application. What belongs to a request (the gate, the
- * settings repository, the user resolver, the request and the schema) is therefore resolved from
- * the current container on each call, never stored. The validator and the registry are one per
- * process by design, and the writer holds no state.
+ * settings repository, the user resolver, the request and the schema) is therefore resolved with
+ * app() on each call, never stored. The validator and the registry are one per process by design,
+ * and the writer holds no state.
  */
 final class EventTracker
 {
@@ -85,8 +81,8 @@ final class EventTracker
         $this->validator->ensureValid();
 
         return config('activitylog.enabled') !== false
-            && ! $this->fromCurrentContainer(ActivityLogStatus::class)->disabled()
-            && $this->fromCurrentContainer(TrackingGate::class)->trackingEnabled();
+            && ! app(ActivityLogStatus::class)->disabled()
+            && app(TrackingGate::class)->trackingEnabled();
     }
 
     /**
@@ -104,7 +100,29 @@ final class EventTracker
      */
     public function track(string $key, array $properties = [], ?Model $subject = null, array $options = []): TrackResult
     {
-        return $this->process($key, $properties, $subject, $options, checkSubject: false);
+        return $this->process($key, $properties, $subject, $options);
+    }
+
+    /**
+     * Tracks an event for a request to a tracked route, after its response has been sent: what
+     * the package's middleware calls from terminate(). The same steps as track(), with the
+     * properties and subject taken from the event schema's fromHttp() and subjectFromHttp() once
+     * both switches allow the event, and sanitised before they are validated. The causer is the
+     * user the resolver finds for the context's request; the row's time is when it was served.
+     *
+     * An extractor's ValidationException (or the sanitiser's) is bad input. Anything else an
+     * extractor throws is Failed(invalid_properties) from fromHttp() or Failed(invalid_subject)
+     * from subjectFromHttp().
+     *
+     * @internal for the package's middleware
+     *
+     * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for an extractor, driver or write error
+     */
+    public function trackFromHttp(string $key, TrackingContext $context, CarbonImmutable $servedAt): TrackResult
+    {
+        return $this->process($key, options: ['created_at' => $servedAt], sanitise: true, http: $context);
     }
 
     /**
@@ -122,7 +140,7 @@ final class EventTracker
         // The registry validates the config before it reads an event.
         $definition = $this->registry->get($key);
 
-        return $this->pendingEvent($definition, $this->validProperties($definition, $properties), $subject, null, null);
+        return PendingEvent::for($definition, $this->validProperties($definition, $properties, sanitise: false), $subject, null);
     }
 
     /**
@@ -134,7 +152,7 @@ final class EventTracker
      */
     public function viewed(string $logName, ?Model $subject = null, array $properties = []): TrackResult
     {
-        return $this->process("$logName.viewed", $properties, $subject, [], checkSubject: true);
+        return $this->process("$logName.viewed", $properties, $subject, checkSubject: true);
     }
 
     /**
@@ -146,7 +164,7 @@ final class EventTracker
      */
     public function created(string $logName, Model $subject, array $properties = []): TrackResult
     {
-        return $this->process("$logName.created", $properties, $subject, [], checkSubject: true);
+        return $this->process("$logName.created", $properties, $subject, checkSubject: true);
     }
 
     /**
@@ -161,7 +179,7 @@ final class EventTracker
      */
     public function updated(string $logName, Model $subject, array $before, array $after): TrackResult
     {
-        return $this->process("$logName.updated", ['before' => $before, 'after' => $after], $subject, [], checkSubject: true);
+        return $this->process("$logName.updated", ['before' => $before, 'after' => $after], $subject, checkSubject: true);
     }
 
     /**
@@ -173,7 +191,7 @@ final class EventTracker
      */
     public function deleted(string $logName, Model $subject, array $properties = []): TrackResult
     {
-        return $this->process("$logName.deleted", $properties, $subject, [], checkSubject: true);
+        return $this->process("$logName.deleted", $properties, $subject, checkSubject: true);
     }
 
     /**
@@ -185,7 +203,7 @@ final class EventTracker
      */
     public function restored(string $logName, Model $subject, array $properties = []): TrackResult
     {
-        return $this->process("$logName.restored", $properties, $subject, [], checkSubject: true);
+        return $this->process("$logName.restored", $properties, $subject, checkSubject: true);
     }
 
     /**
@@ -199,130 +217,157 @@ final class EventTracker
      */
     public function custom(string $logName, string $event, ?Model $subject = null, array $properties = []): TrackResult
     {
-        return $this->process("$logName.$event", $properties, $subject, [], checkSubject: false);
+        return $this->process("$logName.$event", $properties, $subject);
     }
 
     /**
-     * @param  array<array-key, mixed>  $properties
+     * Whether tracking failures throw: `strict`, or (when null) whether the app runs in local or
+     * testing.
+     *
+     * @internal for the package's middleware, which throws a setup error only in strict mode
+     */
+    public function strict(): bool
+    {
+        $strict = ConfigDefaults::read('strict');
+
+        return is_bool($strict) ? $strict : $this->debugEnvironment();
+    }
+
+    /**
+     * The steps in the class docblock, for every entry point. Each step that can fail runs through
+     * step(), which gives its errors their reason; failed() turns them into the result.
+     *
+     * @param  array<array-key, mixed>  $properties  ignored with $http: the schema extracts them
      * @param  array{causer?: Authenticatable|null, created_at?: CarbonImmutable|null}  $options
+     * @param  bool  $checkSubject  whether the subject must fit the log name (verb methods)
+     * @param  bool  $sanitise  whether the properties are untrusted, so sanitised before they are
+     *                          validated: true for HTTP input, false for server code
+     * @param  TrackingContext|null  $http  the request and response, when called from middleware
      *
      * @throws InvalidConfigException
      * @throws UnknownEventException|ValidationException in strict mode, for bad input
-     * @throws TrackingFailedException in strict mode, for a driver or write error
+     * @throws TrackingFailedException in strict mode, for an extractor, driver or write error
      */
-    private function process(string $key, array $properties, ?Model $subject, array $options, bool $checkSubject): TrackResult
+    private function process(string $key, array $properties = [], ?Model $subject = null, array $options = [], bool $checkSubject = false, bool $sanitise = false, ?TrackingContext $http = null): TrackResult
     {
-        $this->validator->ensureValid();
-
         try {
-            if (! $this->trackingEnabled()) {
+            // 1 and 2. The config (a setup error passes through step()), then the global switches.
+            if (! $this->step($key, TrackReason::GateError, fn (): bool => $this->trackingEnabled())) {
                 return new TrackResult(TrackStatus::Skipped, TrackReason::DisabledGlobally);
             }
-        } catch (Throwable $e) {
-            return $this->failure($key, TrackStatus::Skipped, TrackReason::GateError, $e);
-        }
 
-        try {
-            $definition = $this->registry->get($key);
-        } catch (UnknownEventException $e) {
-            return $this->invalidInput($key, TrackReason::UnknownEvent, $e);
-        }
+            // 3. The event must be registered.
+            $definition = $this->step($key, TrackReason::UnknownEvent, fn (): EventDefinition => $this->registry->get($key));
 
-        try {
-            $settings = $this->fromCurrentContainer(EventSettingsRepository::class)->get($definition->key);
-        } catch (Throwable $e) {
-            return $this->failure($key, TrackStatus::Skipped, TrackReason::GateError, $e);
-        }
-
-        if (! $settings->enabledFor($definition)) {
-            return new TrackResult(TrackStatus::Skipped, TrackReason::DisabledEvent);
-        }
-
-        try {
-            $validated = $this->validProperties($definition, $properties);
-        } catch (ValidationException $e) {
-            return $this->invalidInput($key, TrackReason::InvalidProperties, $e);
-        }
-
-        $subjectProblem = $checkSubject && $subject !== null ? $this->subjectProblem($definition->logName, $subject) : null;
-        if ($subjectProblem !== null) {
-            return $this->invalidInput($key, TrackReason::InvalidSubject, ValidationException::withMessages(['subject' => $subjectProblem]));
-        }
-
-        try {
-            $causer = $this->causer($definition, $settings, $options);
-        } catch (Throwable $e) {
-            return $this->failure($key, TrackStatus::Skipped, TrackReason::GateError, $e);
-        }
-
-        $pending = $this->pendingEvent($definition, $validated, $subject, $causer, $options['created_at'] ?? null);
-
-        try {
-            return match ($definition->writeMode ?? ConfigDefaults::read('write_mode')) {
-                WriteMode::Defer => $this->defer($key, $pending),
-                WriteMode::Queue => $this->queue($pending),
-                default => new TrackResult(TrackStatus::Written, activityId: $this->writer->write($pending)),
-            };
-        } catch (Throwable $e) {
-            return $this->failure($key, TrackStatus::Failed, TrackReason::WriteError, $e);
-        }
-    }
-
-    /**
-     * Writes the row after the response is sent, even a 4xx or 5xx one, or once a command or job
-     * finishes. A write error then has no caller to go to, so it is reported, even in strict mode.
-     */
-    private function defer(string $key, PendingEvent $pending): TrackResult
-    {
-        defer(function () use ($key, $pending): void {
-            try {
-                $this->writer->write($pending);
-            } catch (Throwable $e) {
-                report(new TrackingFailedException($key, TrackStatus::Failed, TrackReason::WriteError, $e::class));
+            // 4. The event's effective `enabled`, from the settings driver.
+            $settings = $this->step($key, TrackReason::GateError, fn (): EventSettings => app(EventSettingsRepository::class)->get($definition->key));
+            if (! $settings->enabledFor($definition)) {
+                return new TrackResult(TrackStatus::Skipped, TrackReason::DisabledEvent);
             }
-        })->always();
 
-        return new TrackResult(TrackStatus::Deferred);
+            // 5. From middleware, the properties and subject are extracted first. Then the
+            //    properties are validated (sanitised first when untrusted), and a verb method's
+            //    subject must fit its log name.
+            if ($http !== null) {
+                $schema = app($definition->schema);
+                $properties = $this->step($key, TrackReason::InvalidProperties, fn (): array => $schema->fromHttp($http));
+                $subject = $this->step($key, TrackReason::InvalidSubject, fn (): ?Model => $schema->subjectFromHttp($http));
+            }
+
+            $validated = $this->step($key, TrackReason::InvalidProperties, fn (): array => $this->validProperties($definition, $properties, $sanitise));
+            if ($checkSubject && $subject !== null) {
+                $this->step($key, TrackReason::InvalidSubject, fn () => $this->ensureSubjectFits($definition->logName, $subject));
+            }
+
+            // 6. The causer, if the attribution switches allow one.
+            $causer = $this->step($key, TrackReason::GateError, fn (): ?Model => $this->causer($definition, $settings, $options, $http?->request()));
+
+            // 7. The write, in the event's write mode.
+            $pending = PendingEvent::for($definition, $validated, $subject, $causer, $options['created_at'] ?? null);
+
+            return $this->step($key, TrackReason::WriteError, fn (): TrackResult => $this->writer->writeWithMode($pending, $definition->writeMode, responseSent: $http !== null));
+        } catch (TrackingFailedException $failure) {
+            return $this->failed($failure);
+        }
     }
 
     /**
-     * Dispatches the job on the configured connection and queue (null: the host's defaults).
+     * Runs one step, giving anything it throws the step's reason. A setup error passes through:
+     * it throws whatever the switches say.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $step
+     * @return T
+     *
+     * @throws InvalidConfigException
+     * @throws TrackingFailedException for anything else, with the cause chained
      */
-    private function queue(PendingEvent $pending): TrackResult
+    private function step(string $key, TrackReason $reason, Closure $step): mixed
     {
-        $connection = ConfigDefaults::read('queue.connection');
-        $queue = ConfigDefaults::read('queue.name');
-
-        $this->fromCurrentContainer(Dispatcher::class)->dispatch(
-            (new WriteTrackedEvent($pending))
-                ->onConnection(is_string($connection) ? $connection : null)
-                ->onQueue(is_string($queue) ? $queue : null),
-        );
-
-        return new TrackResult(TrackStatus::Queued);
+        try {
+            return $step();
+        } catch (InvalidConfigException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            throw new TrackingFailedException($key, $reason->status(), $reason, $e::class, $e);
+        }
     }
 
     /**
-     * The properties the event's schema validates, with its errors keyed as the result holds them.
+     * The result of a failed step, reported without its cause's message, which can hold input or
+     * SQL bindings. In strict mode, bad input is thrown as it is; anything else as a
+     * TrackingFailedException, which chains its cause only in local or testing.
+     *
+     * @throws UnknownEventException|ValidationException|TrackingFailedException in strict mode
+     */
+    private function failed(TrackingFailedException $failure): TrackResult
+    {
+        $cause = $failure->getPrevious();
+        $unchained = new TrackingFailedException($failure->key, $failure->status, $failure->reason, $failure->causeClass);
+
+        if ($this->strict()) {
+            throw match (true) {
+                $cause instanceof UnknownEventException, $cause instanceof ValidationException => $cause,
+                $this->debugEnvironment() => $failure,
+                default => $unchained,
+            };
+        }
+
+        report($unchained);
+
+        $errors = $cause instanceof ValidationException && $failure->reason === TrackReason::InvalidProperties ? $cause->errors() : null;
+
+        return new TrackResult($failure->status, $failure->reason, errors: $errors);
+    }
+
+    /**
+     * The properties the event's schema validates, sanitised first when they are untrusted, with
+     * the errors keyed as the result holds them: `properties.<path>`, or `properties` alone for the
+     * size limit.
      *
      * @param  array<array-key, mixed>  $properties
      * @return array<array-key, mixed>
      *
-     * @throws ValidationException keyed `properties.<path>`, or `properties` for the size limit
+     * @throws ValidationException
      */
-    private function validProperties(EventDefinition $definition, array $properties): array
+    private function validProperties(EventDefinition $definition, array $properties, bool $sanitise): array
     {
         $maxBytes = $definition->maxPropertiesBytes ?? ConfigDefaults::positiveInt('max_properties_bytes');
 
         try {
-            return $this->fromCurrentContainer($definition->schema)->validate($properties, $maxBytes);
+            $properties = $sanitise ? app(SanitisesInput::class)->sanitise($properties) : $properties;
+
+            return app($definition->schema)->validate($properties, $maxBytes);
         } catch (ValidationException $e) {
             $errors = $e->errors();
+            // If the only error is that the properties are too large, rethrow the exception.
             if ($errors === ['properties' => [strtr(Schema::TOO_LARGE, [':max' => $maxBytes])]]) {
                 throw $e;
             }
 
             $keyed = [];
+            // otherwise, wrap the errors with the `properties.` prefix for each path.
             foreach ($errors as $path => $messages) {
                 $keyed["properties.$path"] = $messages;
             }
@@ -332,130 +377,49 @@ final class EventTracker
     }
 
     /**
-     * Why a verb method's subject doesn't fit its log name, or null if it does: it must be an
-     * instance of the model that the `subjects` case named by the singular log name maps to.
+     * A verb method's subject must be an instance of the model that the `subjects` case named by
+     * the singular log name maps to.
      *
-     * @return non-empty-string|null
+     * @throws ValidationException on the `subject` key, when it doesn't fit
      */
-    private function subjectProblem(string $logName, Model $subject): ?string
+    private function ensureSubjectFits(string $logName, Model $subject): void
     {
         $subjects = ConfigDefaults::read('subjects');
-        if (! is_a($subjects, BackedEnum::class, true)) {
-            return "A \"$logName\" event takes no subject: no subjects enum is configured.";
-        }
-
+        $enumConfigured = is_a($subjects, BackedEnum::class, true);
         $singular = Str::singular($logName);
-        $case = $subjects::tryFrom($singular);
-        if (! $case instanceof TrackableSubject) {
-            return "A \"$logName\" event takes no subject: the subjects enum has no \"$singular\" case.";
+        $case = $enumConfigured ? $subjects::tryFrom($singular) : null;
+        $model = $case instanceof TrackableSubject ? $case->modelClass() : null;
+
+        $problem = match (true) {
+            ! $enumConfigured => "A \"$logName\" event takes no subject: no subjects enum is configured.",
+            $model === null => "A \"$logName\" event takes no subject: the subjects enum has no \"$singular\" case.",
+            ! $subject instanceof $model => "The subject of a \"$logName\" event must be a $model.",
+            default => null,
+        };
+
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['subject' => $problem]);
         }
-
-        $model = $case->modelClass();
-
-        return $subject instanceof $model ? null : "The subject of a \"$logName\" event must be a $model.";
     }
 
     /**
      * The causer to store, if the switches allow one: the `causer` option if given, otherwise the
-     * user the resolver finds for the current request; and only if it is an Eloquent model.
+     * user the resolver finds for the request (the middleware's, or the current one); and only if
+     * it is an Eloquent model.
      *
      * @param  array{causer?: Authenticatable|null, created_at?: CarbonImmutable|null}  $options
      */
-    private function causer(EventDefinition $definition, EventSettings $settings, array $options): ?Model
+    private function causer(EventDefinition $definition, EventSettings $settings, array $options, ?Request $request): ?Model
     {
-        if (! $this->fromCurrentContainer(TrackingGate::class)->attributionEnabled() || ! $settings->trackCauserFor($definition)) {
+        if (! app(TrackingGate::class)->attributionEnabled() || ! $settings->trackCauserFor($definition)) {
             return null;
         }
 
         $user = array_key_exists('causer', $options)
             ? $options['causer']
-            : $this->fromCurrentContainer(ResolvesTrackingUser::class)->user($this->fromCurrentContainer(Request::class));
+            : app(ResolvesTrackingUser::class)->user($request ?? app(Request::class));
 
         return $user instanceof Model ? $user : null;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $properties
-     */
-    private function pendingEvent(EventDefinition $definition, array $properties, ?Model $subject, ?Model $causer, ?CarbonImmutable $createdAt): PendingEvent
-    {
-        return new PendingEvent(
-            logName: $definition->logName,
-            event: $definition->event,
-            description: $definition->description ?? Str::singular($definition->logName).'_'.$definition->event,
-            properties: $properties,
-            subjectType: $subject?->getMorphClass(),
-            subjectId: $this->morphKey($subject),
-            causerType: $causer?->getMorphClass(),
-            causerId: $this->morphKey($causer),
-            createdAt: ($createdAt ?? CarbonImmutable::now())->utc(),
-        );
-    }
-
-    private function morphKey(?Model $model): int|string|null
-    {
-        $key = $model?->getKey();
-
-        return is_int($key) || is_string($key) ? $key : null;
-    }
-
-    /**
-     * Bad input: thrown as it is in strict mode, otherwise reported (without its message, which
-     * can hold input) and returned as Failed.
-     *
-     * @throws UnknownEventException|ValidationException in strict mode
-     */
-    private function invalidInput(string $key, TrackReason $reason, UnknownEventException|ValidationException $e): TrackResult
-    {
-        if ($this->strict()) {
-            throw $e;
-        }
-
-        report(new TrackingFailedException($key, TrackStatus::Failed, $reason, $e::class));
-
-        return new TrackResult(TrackStatus::Failed, $reason, errors: $e instanceof ValidationException && $reason === TrackReason::InvalidProperties ? $e->errors() : null);
-    }
-
-    /**
-     * A driver or write error: reported, or thrown in strict mode, as a TrackingFailedException.
-     * Only a strict-mode exception in local or testing chains the cause, whose message can hold SQL
-     * bindings or input.
-     *
-     * @throws TrackingFailedException in strict mode
-     */
-    private function failure(string $key, TrackStatus $status, TrackReason $reason, Throwable $e): TrackResult
-    {
-        if ($this->strict()) {
-            throw new TrackingFailedException($key, $status, $reason, $e::class, $this->debugEnvironment() ? $e : null);
-        }
-
-        report(new TrackingFailedException($key, $status, $reason, $e::class));
-
-        return new TrackResult($status, $reason);
-    }
-
-    /**
-     * `strict`, or (when null) whether the app runs in local or testing.
-     */
-    private function strict(): bool
-    {
-        $strict = ConfigDefaults::read('strict');
-
-        return is_bool($strict) ? $strict : $this->debugEnvironment();
-    }
-
-    /**
-     * A class from the current container: the request's own copy of the application under Octane,
-     * never the container the tracker was built with.
-     *
-     * @template T of object
-     *
-     * @param  class-string<T>  $class
-     * @return T
-     */
-    private function fromCurrentContainer(string $class): object
-    {
-        return Container::getInstance()->make($class);
     }
 
     /**

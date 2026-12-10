@@ -2,6 +2,8 @@
 
 namespace Hdruk\EventAnalytics\Schemas;
 
+use Hdruk\EventAnalytics\Tracking\TrackingContext;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -31,6 +33,29 @@ abstract class Schema
     public function messages(): array
     {
         return [];
+    }
+
+    /**
+     * For middleware: the properties of a request to a tracked route, from request data, response
+     * data or both. Runs after the response has been sent, and only while tracking and the event
+     * are switched on and the response was successful. Everything returned is sanitised, then
+     * validated against rules(), and keys without a rule are dropped: never return a whole body
+     * or `$request->all()`, and use the hardened rule classes for strings from the request.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function fromHttp(TrackingContext $ctx): array
+    {
+        return [];
+    }
+
+    /**
+     * For middleware: the subject of a request to a tracked route, such as a route-bound model,
+     * or null for none.
+     */
+    public function subjectFromHttp(TrackingContext $ctx): ?Model
+    {
+        return null;
     }
 
     /**

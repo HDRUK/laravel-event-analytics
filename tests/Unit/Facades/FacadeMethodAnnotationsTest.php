@@ -43,7 +43,8 @@ final class FacadeMethodAnnotationsTest extends TestCase
     }
 
     /**
-     * EventTracker's public methods and their parameter names, in order.
+     * EventTracker's public methods, except those marked `@internal`, and their parameter
+     * names, in order.
      *
      * @return array<string, list<string>>
      */
@@ -51,7 +52,8 @@ final class FacadeMethodAnnotationsTest extends TestCase
     {
         $methods = [];
         foreach ((new ReflectionClass(EventTracker::class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-            if ($method->isConstructor()) {
+            // Internal methods are public only for the package's own classes, not for the facade.
+            if ($method->isConstructor() || str_contains((string) $method->getDocComment(), '@internal')) {
                 continue;
             }
 

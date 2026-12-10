@@ -138,9 +138,10 @@ with the stub's defaults, so an event you delete is no longer tracked. An event 
 its `.` into the activity log's `log_name` and `event`: `datasets.viewed` is logged with
 `log_name` `datasets` and `event` `viewed`.
 
-Each entry's `routes` lists route-name patterns, where `*` matches any characters, dots
-included: `datasets.*` matches `datasets.index` and `datasets.files.show`. A pattern without `*`
-matches that route name only.
+Each entry's `routes` lists route-name patterns for `TrackRegisteredRoutes` (see
+[Tracking routes with middleware](../CONVENTIONS/adding-or-changing-events.md#tracking-routes-with-middleware)),
+where `*` matches any characters, dots included: `datasets.*` matches `datasets.index` and
+`datasets.files.show`. A pattern without `*` matches that route name only.
 
 These never block tracking and are reported only by `--validate`:
 
