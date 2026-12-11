@@ -110,6 +110,22 @@ never whether it is or what it holds.
   Track after the operation succeeds and outside the transaction, and every mode gives the same
   rows.
 
+## Unsuccessful responses
+
+What is tracked when a request doesn't succeed depends on the entry point:
+
+- **Middleware** (`track-event:` and `TrackRegisteredRoutes`) track only a 2xx or 3xx response.
+  A 4xx or 5xx response, including a 500 from an exception in the controller, tracks nothing,
+  reports nothing and logs nothing.
+- **Service calls** are recorded if they are reached, whatever the response later turns out to
+  be: a call made before the controller fails still writes its row. Track after the operation
+  has succeeded, and record a failure as its own `server` event if reports need it.
+- **The endpoint** stores nothing for a request it answers with a 4xx.
+
+Outside a database transaction, the write mode never changes which rows are written: a request
+that ends in a 4xx or 5xx after a service call gives the same rows in `sync`, `defer` and
+`queue`.
+
 ## The HTTP endpoint
 
 `POST {prefix}/tracked_events` accepts `interaction` events only. The request checks, and why
