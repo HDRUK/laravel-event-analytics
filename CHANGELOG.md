@@ -27,7 +27,8 @@ The first release.
   its causer, in that order, and returns a `TrackResult`. A switched-off event never reports or
   throws for bad input.
 - Rows are written to Spatie's `activity_log`, with the subject and causer as captured (never
-  reloaded), no batch UUID, and timestamps in the app's timezone. A description is
+  reloaded), no batch UUID, and timestamps in the app's timezone. Spatie's activity model must
+  keep auto-incrementing integer keys: any other is a write error, before a row is written. A description is
   `{singular log name}_{event}` unless the event sets its own.
 - Three write modes, set globally or per event (`write_mode`): `sync` writes during the call
   (`Written`), `defer` after the response, even a 4xx or 5xx one (`Deferred`), and `queue`
@@ -39,8 +40,8 @@ The first release.
   a value. Strict mode (`strict`, on by default in `local` and `testing`) throws instead.
 - Stored properties are normalised after validation: a value under `integer` or `boolean` is
   stored as that type, and empty text is left out, so what is stored always passes the schema.
-- Works under Octane: the gate, settings repository, user resolver and request are resolved on
-  every call.
+- Works under Octane: the gate, settings repository, user resolver, request and the record of
+  unknown Pennant flags are resolved from the current container on every call.
 
 **Events and schemas**
 
@@ -99,9 +100,10 @@ The first release.
 
 - The config is published with `--tag=event-analytics-config` and is the only source of
   settings: the package never merges its defaults in, and upgrades never change it. It is
-  validated on first use, once per process: an unpublished or invalid config makes every use
-  throw an `InvalidConfigException` naming the key (never the value), and logs one error line.
-  Missing keys take the package defaults; unknown keys are ignored.
+  validated on first use, once per process. While it is unpublished or invalid, every tracking
+  call throws an `InvalidConfigException` naming the key (never the value), the routes answer
+  404 and the middleware track nothing; an invalid config also logs one error line. Missing
+  keys take the package defaults; unknown keys are ignored.
 - `event-analytics:list {--validate}` lists the events with their effective settings and where
   each comes from, and with `--validate` every config problem, missing or unknown key and a
   `config_version` mismatch.

@@ -74,6 +74,13 @@ final class PennantTrackingGateTest extends TestCase
         $this->assertTrue((new PennantTrackingGate)->trackingEnabled());
     }
 
+    public function test_an_unknown_flag_is_a_driver_error_in_an_octane_request_sandbox(): void
+    {
+        $this->sandbox();
+
+        $this->assertSame(1, $this->driverErrors(fn () => (new PennantTrackingGate)->trackingEnabled()));
+    }
+
     public function test_the_same_flag_unknown_in_another_scope_does_not_make_the_gate_fail(): void
     {
         // The gate reads the null scope only: a lookup the host makes for a user is not its concern.

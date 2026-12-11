@@ -40,7 +40,8 @@ php artisan migrate
 
 If your product already uses Spatie's activity log, the table exists: skip this step. The table
 name, database connection and `ACTIVITY_LOGGER_*` env variables come from Spatie's
-`config/activitylog.php`.
+`config/activitylog.php`. If you replace Spatie's activity model, keep its auto-incrementing
+integer keys: with any other key, every write fails before a row is written.
 
 ## 3. Publish the config (required)
 
@@ -49,8 +50,8 @@ php artisan vendor:publish --tag=event-analytics-config
 ```
 
 This creates `config/event-analytics.php`. **The package reads only this file**: it never merges
-its own defaults in, and upgrades never change it. Until it exists, every use of the package
-throws an `InvalidConfigException`. Commit it with your product's code.
+its own defaults in, and upgrades never change it. Until it exists, every tracking call throws an
+`InvalidConfigException` and the routes are not registered. Commit it with your product's code.
 
 ## 4. Choose how the switches are stored
 

@@ -31,7 +31,7 @@ Run them before writing the code and check that they fail for the right reason.
   Orchestra Testbench. Tests that need no Laravel application extend PHPUnit's `TestCase`.
 - A helper or data provider used by more than one test class lives on the lowest base class
   they share: `TestCase` (publishing the stub with changes, the database settings driver,
-  `SENTINEL`), `TrackingTestCase` (the tracker, rows, reported failures) or
+  `sandbox()` for an Octane request's copy of the application, `SENTINEL`), `TrackingTestCase` (the tracker, rows, reported failures) or
   `EndpointTestCase` (requests to the endpoint, the ways tracking is off). Base classes are used
   rather than traits, because each helper needs the application the base class boots. A helper
   used by one class stays private to it.

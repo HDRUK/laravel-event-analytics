@@ -8,10 +8,7 @@ use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Tests\Fixtures\Auth\RequestAttributeUserResolver;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
-use Illuminate\Container\Container;
-use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Facade;
 
 /**
  * Octane serves each request from a copy of the application (a sandbox) and makes it the current
@@ -24,14 +21,6 @@ final class OctaneSandboxTest extends TrackingTestCase
     private const EVENT = 'pages.viewed';
 
     private const PROPERTIES = ['path' => '/datasets'];
-
-    protected function tearDown(): void
-    {
-        Container::setInstance($this->app);
-        Facade::setFacadeApplication($this->app);
-
-        parent::tearDown();
-    }
 
     // ── Failure and regression tests ─────────────────────────────────────────
 
@@ -71,20 +60,6 @@ final class OctaneSandboxTest extends TrackingTestCase
 
         $this->assertSame([TrackStatus::Skipped, TrackReason::DisabledGlobally], [$result->status, $result->reason]);
         $this->assertSame([], $this->rows());
-    }
-
-    /**
-     * A copy of the application made the current container, as Octane does for each request.
-     */
-    private function sandbox(): Application
-    {
-        $sandbox = clone $this->app;
-        Container::setInstance($sandbox);
-        Facade::setFacadeApplication($sandbox);
-        $sandbox->instance('app', $sandbox);
-        $sandbox->instance(Container::class, $sandbox);
-
-        return $sandbox;
     }
 
     private function requestFor(User $user): Request

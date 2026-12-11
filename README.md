@@ -18,7 +18,8 @@ There are three entry points, sharing one engine:
 > php artisan vendor:publish --tag=event-analytics-config
 > ```
 >
-> Until it is published, every use of the package throws an `InvalidConfigException`.
+> Until it is published, every tracking call throws an `InvalidConfigException`, and the routes
+> are not registered.
 > After publishing, the file is yours: package upgrades never change it.
 
 ## Requirements

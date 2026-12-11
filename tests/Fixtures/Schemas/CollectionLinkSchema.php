@@ -6,7 +6,7 @@ use Hdruk\EventAnalytics\Rules\SafePath;
 use Hdruk\EventAnalytics\Schemas\Schema;
 
 /**
- * A click on a link to a collection, as CDS records it: the page the link was on.
+ * A click on a link to a collection, as a product might record it: the page the link was on.
  */
 final class CollectionLinkSchema extends Schema
 {

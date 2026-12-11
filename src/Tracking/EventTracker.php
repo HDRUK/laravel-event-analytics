@@ -234,6 +234,20 @@ final class EventTracker
     }
 
     /**
+     * Handles an error raised before any event was known, such as while validating the config to
+     * find a route's events, as a failed step: reported without its message, or thrown in strict
+     * mode.
+     *
+     * @internal for the package's middleware
+     *
+     * @throws TrackingFailedException in strict mode
+     */
+    public function failedBeforeEvent(Throwable $e): void
+    {
+        $this->failed(new TrackingFailedException(null, TrackReason::GateError->status(), TrackReason::GateError, $e::class, $e));
+    }
+
+    /**
      * The steps in the class docblock, for every entry point. Each step that can fail runs through
      * step(), which gives its errors their reason; failed() turns them into the result.
      *
