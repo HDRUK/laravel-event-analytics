@@ -112,7 +112,12 @@ final class ConfigValidatorTest extends TestCase
         $cases = [
             'schema' => [[self::SENTINEL, NotAContract::class, Schema::class, null], 'must name a subclass of '.Schema::class.'.'],
             'channel' => [[self::STRING_CHANNEL, null, WriteMode::Sync], 'must be a Channel case.'],
-            'description' => [['', 5], $nullableNes],
+            // An identifier, like the default description: no spaces, capitals or placeholders
+            // such as Spatie's :properties.path, which would make the description vary per row.
+            'description' => [
+                ['', 5, ':properties.path', 'page_viewed_:subject.id', 'Page viewed', 'page viewed', str_repeat('a', 130), "page_viewed\n"],
+                'must be null or 1 to 129 lowercase letters, digits or _.',
+            ],
             // The stub's subjects is null, so subject_types must be empty; the checks against a
             // subjects enum are in RegistryValidationTest.
             'subject_types' => [['dataset', null, [TrackingSubject::Dataset]], 'must be empty while subjects is null.'],
@@ -491,7 +496,7 @@ final class ConfigValidatorTest extends TestCase
     {
         $cases = [
             'channel' => [Channel::Interaction, Channel::Server],
-            'description' => [null, 'page_opened'],
+            'description' => [null, 'page_opened', 'a', str_repeat('a', 129), 'dataset_v2_opened'],
             'subject_types' => [[]],
             'requires_auth' => [true, false],
             'ability' => [null, 'view'],

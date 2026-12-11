@@ -45,6 +45,14 @@ final class ReportDownloadedSchema extends Schema
   `new Identifier` on an empty string unless the attribute is `required`. Add `required` to list
   items too (`'filter_keys.*' => ['required', new Identifier]`), or an empty item is stored.
 
+### Messages
+
+A schema can override `messages()` to word its errors. **A message must never include the
+value**: don't use Laravel's `:input` placeholder, or build a message from the input any other
+way. Messages reach the tracking result, the endpoint's 422 response and strict mode's
+exceptions, so a value in one would be logged or shown. The package's own rules and Laravel's
+default messages never include values.
+
 ### Why `rules()` must not query
 
 Building the rules is not the same as checking a value with them. `exists:datasets,id` builds
@@ -120,6 +128,60 @@ The schema as a whole is `type: object` with `additionalProperties: false`.
 
 Rules are read as Laravel reads them, so `'required|string|max:64'` and
 `['required', 'string', 'max:64']` are the same.
+
+## Tracking from server code
+
+Use the `EventAnalytics` facade, or inject `Hdruk\EventAnalytics\Tracking\EventTracker`: both
+give the same singleton, with the same typed methods. The facade needs no constructor change, so
+it suits most calls, including observers and listeners. Injecting shows the dependency in the
+constructor, which some teams prefer in services. `EventTracker` is `final`, so neither can be
+mocked: test what's written to `activity_log`.
+
+Each method returns a `TrackResult` (`Written`, `Skipped` or `Failed`, with a reason), and never
+throws for bad input outside strict mode, so tracking can't break the request it runs in.
+
+| Method | For |
+|---|---|
+| `viewed`, `created`, `updated`, `deleted`, `restored` | An event about a model: the key is `{$logName}.{verb}`. `updated()` stores `before` and `after`. |
+| `custom($logName, $event, …)` | Any other server event, such as `downloads.metadata_downloaded` with a `Dataset` subject. |
+| `track($key, …)` | The key-based entry the package's endpoint and middleware use. Prefer the methods above. |
+| `validate($key, …)` | Checks an event and its properties without writing, and throws for bad input in every mode. |
+
+```php
+use Hdruk\EventAnalytics\Facades\EventAnalytics;
+
+EventAnalytics::created('datasets', $dataset);
+EventAnalytics::updated('datasets', $dataset, ['status' => 'draft'], ['status' => 'active']);
+EventAnalytics::custom('downloads', 'metadata_downloaded', $dataset);
+```
+
+- **A verb's subject must match its log name.** `created('users', $user)` looks up the
+  `subjects` case whose value is the singular log name (`user`), and the subject must be an
+  instance of that case's `modelClass()`. A subject of another class, a log name with no
+  matching case, or no `subjects` enum at all gives `Failed(invalid_subject)`. A verb call with
+  no subject isn't checked, and neither are `custom()` and `track()`, whose log names (such as
+  `downloads`) needn't name a model.
+- **Track after the operation succeeds.** A call is recorded as soon as the code reaches it,
+  even if the request fails later. Record a failure as its own `server` event.
+- **Track each event in one place**: the endpoint, middleware, a verb or `custom()`. The same
+  action tracked in two places is counted twice.
+- **The causer** is the signed-in user by default (see
+  [The causer](../SETUP/configuration.md#the-causer)), and the time is when the call runs.
+- **Only `track()` takes options** (`causer` and `created_at`), because its main callers, the
+  package's endpoint and middleware, need to pass what they captured earlier:
+  - the endpoint has already resolved the user for its auth checks, so it passes that user,
+    and the stored causer is the user who was checked;
+  - middleware tracks after the response is sent. It passes the time it captured while
+    handling the request, so the row records when the request was served, not when the
+    tracking ran; and it passes the user its resolver finds for the request it was given, so
+    the causer always belongs to that request.
+
+  The verbs and `custom()` are called during the operation itself, where the signed-in user and
+  the current time are already right, so they take no options. Server code that must
+  attribute someone else, such as a queued job acting for a user, calls `track()` with
+  `['causer' => $user]`, or `['causer' => null]` for no one.
+- **An event's description** is fixed by its config. To describe an action differently, add an
+  event for it.
 
 ### Value lists: the `ReferralLinkSchema` pattern
 

@@ -2,7 +2,7 @@
 
 namespace Hdruk\EventAnalytics\Tests\Fixtures;
 
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
-/** A product model that events can name as their subject. */
-class User extends Model {}
+/** A product's user model: an authenticatable Eloquent model, so it can be a causer or a subject. */
+class User extends Authenticatable {}

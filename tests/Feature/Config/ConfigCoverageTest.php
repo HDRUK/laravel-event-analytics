@@ -9,6 +9,14 @@ use Hdruk\EventAnalytics\Tests\Feature\Gates\PennantTrackingGateTest;
 use Hdruk\EventAnalytics\Tests\Feature\Registry\EventRegistryTest;
 use Hdruk\EventAnalytics\Tests\Feature\RouteRegistrationTest;
 use Hdruk\EventAnalytics\Tests\Feature\Settings\DatabaseEventSettingsRepositoryTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\CauserTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\EntryPointsTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\InvalidInputTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\RowFormatTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\SwitchPrecedenceTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\VerbMethodsTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\WriteErrorTest;
+use Hdruk\EventAnalytics\Tests\Feature\Tracking\WriteModeTest;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -43,6 +51,14 @@ final class ConfigCoverageTest extends TestCase
         $configGate = ConfigTrackingGateTest::class;
         $pennantGate = PennantTrackingGateTest::class;
         $databaseSettings = DatabaseEventSettingsRepositoryTest::class;
+        $switches = SwitchPrecedenceTest::class;
+        $input = InvalidInputTest::class;
+        $verbs = VerbMethodsTest::class;
+        $entryPoints = EntryPointsTest::class;
+        $causer = CauserTest::class;
+        $rows = RowFormatTest::class;
+        $writeErrors = WriteErrorTest::class;
+        $writeModes = WriteModeTest::class;
 
         return [
             'config_version' => [
@@ -51,31 +67,39 @@ final class ConfigCoverageTest extends TestCase
                 ConfigValidatorTest::class.'::test_a_lower_config_version_is_a_notice_not_a_problem',
                 ConfigValidatorTest::class.'::test_a_higher_config_version_is_a_notice_not_a_problem',
             ],
-            // The tracker's own tests (whether a row is written, and with a causer) are added
-            // to the switches' entries when it is built.
             'global.driver' => [
                 "$drivers::test_the_configured_driver_class_is_resolved_from_the_container",
                 "$drivers::test_missing_driver_keys_use_the_default_drivers",
+                "$switches::test_each_row_of_the_truth_table_with_the_pennant_gate",
+                "$switches::test_a_gate_error_skips_the_event_and_reports_it_without_writing",
             ],
             'global.tracking_enabled' => [
                 "$configGate::test_the_switches_are_the_configured_values",
                 "$configGate::test_missing_switches_take_their_default_of_on",
+                "$switches::test_each_row_of_the_truth_table_with_the_config_gate",
+                "$switches::test_tracking_switched_off_skips_before_validating_so_invalid_properties_never_throw",
             ],
             'global.attribution_enabled' => [
                 "$configGate::test_the_switches_are_the_configured_values",
                 "$configGate::test_missing_switches_take_their_default_of_on",
+                "$switches::test_each_row_of_the_truth_table_with_the_config_gate",
+                "$causer::test_attribution_off_drops_a_causer_given_as_an_option",
             ],
             'global.pennant.tracking_flag' => [
                 "$pennantGate::test_the_switches_are_the_configured_flags_defined_in_code",
                 "$pennantGate::test_a_flag_neither_defined_nor_stored_is_a_driver_error_naming_its_config_key",
+                "$switches::test_each_row_of_the_truth_table_with_the_pennant_gate",
             ],
             'global.pennant.attribution_flag' => [
                 "$pennantGate::test_the_switches_are_the_configured_flags_defined_in_code",
                 "$pennantGate::test_a_flag_neither_defined_nor_stored_is_a_driver_error_naming_its_config_key",
+                "$switches::test_each_row_of_the_truth_table_with_the_pennant_gate",
             ],
             'settings.driver' => [
                 "$drivers::test_the_configured_driver_class_is_resolved_from_the_container",
                 "$drivers::test_missing_driver_keys_use_the_default_drivers",
+                "$switches::test_an_override_disables_an_event_the_config_enables",
+                "$switches::test_a_settings_driver_error_skips_the_event_and_reports_it",
             ],
             'settings.cache_store' => [
                 "$databaseSettings::test_reads_are_cached_in_the_configured_store",
@@ -85,13 +109,28 @@ final class ConfigCoverageTest extends TestCase
                 "$databaseSettings::test_a_cached_read_expires_after_the_cache_ttl",
                 "$databaseSettings::test_a_cache_ttl_of_zero_turns_the_cache_off",
             ],
-            'strict' => self::PENDING,
-            'write_mode' => self::PENDING,
+            'strict' => [
+                "$input::test_strict_mode_defaults_to_on_in_local_and_testing_and_off_elsewhere",
+                "$input::test_strict_mode_set_to_false_never_throws_for_bad_input_even_in_testing",
+                "$input::test_an_unknown_event_throws_in_strict_mode",
+                "$writeErrors::test_a_write_error_in_strict_mode_chains_the_cause_only_in_local_and_testing",
+            ],
+            // Defer and queue are added when they are built.
+            'write_mode' => [
+                "$writeModes::test_sync_writes_the_row_during_the_call",
+                "$writeModes::test_a_mode_not_built_yet_throws_rather_than_writing_in_the_wrong_mode",
+            ],
             'queue.connection' => self::PENDING,
             'queue.name' => self::PENDING,
-            'max_properties_bytes' => self::PENDING,
-            'http.guard' => self::PENDING,
-            'http.user_resolver' => self::PENDING,
+            'max_properties_bytes' => [
+                "$input::test_properties_over_the_global_size_limit_fail_on_properties",
+                "$input::test_properties_over_the_size_limit_throw_in_strict_mode",
+            ],
+            'http.guard' => ["$causer::test_the_default_resolver_reads_the_configured_guard"],
+            'http.user_resolver' => [
+                "$causer::test_the_configured_user_resolver_replaces_the_default",
+                "$causer::test_the_resolver_binding_uses_the_default_when_none_is_configured",
+            ],
             'http.rate_limit_per_minute' => self::PENDING,
             'http.max_body_bytes' => self::PENDING,
             'http.max_json_depth' => self::PENDING,
@@ -115,22 +154,39 @@ final class ConfigCoverageTest extends TestCase
             'http.routes.schemas.name' => ["$routes::test_a_custom_prefix_path_name_and_middleware_are_used"],
             'http.routes.schemas.middleware' => self::PENDING,
             'http.routes.schemas.token' => self::PENDING,
-            'subjects' => self::PENDING,
+            // The subject over HTTP is added when the endpoint is built.
+            'subjects' => [
+                "$entryPoints::test_a_valid_call_writes_its_event_with_the_subject_and_the_signed_in_causer",
+                "$entryPoints::test_a_subject_of_the_wrong_class_fails_for_a_verb_only",
+                "$entryPoints::test_any_subject_fails_for_a_verb_only_when_subjects_is_null",
+            ],
             'events' => [
                 "$registry::test_events_load_from_the_published_config_only_in_config_order",
                 "$registry::test_an_event_deleted_from_the_published_config_is_not_registered",
             ],
-            'events.*.schema' => self::PENDING,
+            'events.*.schema' => [
+                "$input::test_invalid_properties_fail_with_each_property_and_message_but_never_a_value",
+                "$verbs::test_updated_stores_the_before_and_after_values",
+            ],
             'events.*.channel' => ["$registry::test_for_channel_returns_only_that_channels_events_keyed_by_event_key"],
-            'events.*.description' => self::PENDING,
+            'events.*.description' => [
+                "$rows::test_an_events_own_description_replaces_the_rule",
+                "$rows::test_pages_viewed",
+            ],
             'events.*.subject_types' => self::PENDING,
             'events.*.requires_auth' => self::PENDING,
             'events.*.ability' => self::PENDING,
-            'events.*.enabled' => self::PENDING,
-            'events.*.track_causer' => self::PENDING,
-            'events.*.write_mode' => self::PENDING,
+            'events.*.enabled' => [
+                "$switches::test_each_row_of_the_truth_table_with_the_config_gate",
+                "$switches::test_a_disabled_event_skips_before_validating_so_invalid_properties_never_throw",
+            ],
+            'events.*.track_causer' => [
+                "$switches::test_each_row_of_the_truth_table_with_the_config_gate",
+                "$switches::test_an_override_of_track_causer_wins_over_the_config",
+            ],
+            'events.*.write_mode' => ["$writeModes::test_an_events_own_write_mode_replaces_the_global_one"],
             'events.*.routes' => ["$registry::test_for_route_name_matches_exact_names_and_wildcards_in_registry_order"],
-            'events.*.max_properties_bytes' => self::PENDING,
+            'events.*.max_properties_bytes' => ["$input::test_an_events_own_size_limit_replaces_the_global_one"],
         ];
     }
 

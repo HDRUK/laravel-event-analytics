@@ -71,6 +71,23 @@ Treat counts as indications of use rather than exact audit figures. When counts 
 products, or change suddenly over time with no change in the events, a difference in caching is
 one likely reason.
 
+## How an event is stored
+
+Each event is one row in the product's `activity_log` table:
+
+| Column | Holds |
+|---|---|
+| `log_name`, `event` | The two parts of the event's key: `pages` and `viewed` for `pages.viewed` |
+| `description` | A fixed label: by default the singular first part, `_`, and the second part (`page_viewed`); a product can set its own per event |
+| `subject_type`, `subject_id` | The record the event is about, such as a dataset, if it has one |
+| `causer_type`, `causer_id` | The signed-in user who caused it, if user tracking is on for the event; otherwise empty |
+| `properties` | The event's properties, as JSON |
+| `created_at`, `updated_at` | When it happened, in the product's timezone |
+| `batch_uuid` | Always empty for these events |
+
+Other rows in `activity_log` may come from the product's own logging: filter by `log_name` and
+`event` to count tracked events.
+
 ## Displaying values safely
 
 Values are stored exactly as they were checked: they are not made safe for any particular use in

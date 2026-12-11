@@ -47,7 +47,7 @@ final readonly class EventDefinition
     /**
      * @param  non-empty-lowercase-string  $key  in KEY_FORMAT
      * @param  class-string<Schema>  $schema
-     * @param  non-empty-string|null  $description
+     * @param  non-empty-lowercase-string|null  $description  lowercase letters, digits and _ only
      * @param  list<TrackableSubject&BackedEnum>  $subjectTypes  cases of the config's `subjects` enum
      * @param  non-empty-string|null  $ability
      * @param  list<non-empty-string>  $routes  route-name patterns, e.g. `datasets.*`

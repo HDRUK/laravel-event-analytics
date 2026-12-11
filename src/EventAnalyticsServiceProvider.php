@@ -2,9 +2,11 @@
 
 namespace Hdruk\EventAnalytics;
 
+use Hdruk\EventAnalytics\Auth\DefaultTrackingUserResolver;
 use Hdruk\EventAnalytics\Config\ConfigDefaults;
 use Hdruk\EventAnalytics\Config\ConfigValidator;
 use Hdruk\EventAnalytics\Contracts\EventSettingsRepository;
+use Hdruk\EventAnalytics\Contracts\ResolvesTrackingUser;
 use Hdruk\EventAnalytics\Contracts\TrackingGate;
 use Hdruk\EventAnalytics\Gates\UnknownPennantFlags;
 use Hdruk\EventAnalytics\Registry\EventRegistry;
@@ -34,6 +36,7 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
         // bind them or give them dependencies.
         $this->app->bind(TrackingGate::class, fn (Application $app): TrackingGate => $this->makeDriver($app, 'global.driver'));
         $this->app->bind(EventSettingsRepository::class, fn (Application $app): EventSettingsRepository => $this->makeDriver($app, 'settings.driver'));
+        $this->app->bind(ResolvesTrackingUser::class, fn (Application $app): ResolvesTrackingUser => $this->makeDriver($app, 'http.user_resolver', DefaultTrackingUserResolver::class));
 
         // Scoped: reset on each Octane request and queue job, as Pennant's own cache is.
         $this->app->scoped(UnknownPennantFlags::class);
@@ -58,12 +61,15 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
     /**
      * The class a driver key names, from the container. The config is validated first, so an
      * invalid or unpublished config throws InvalidConfigException rather than failing to resolve.
+     * $default is used when the key is null.
+     *
+     * @param  class-string|null  $default
      */
-    private function makeDriver(Application $app, string $key): mixed
+    private function makeDriver(Application $app, string $key, ?string $default = null): mixed
     {
         $app->make(ConfigValidator::class)->ensureValid();
 
-        return $app->make(ConfigDefaults::read($key));
+        return $app->make(ConfigDefaults::read($key) ?? $default);
     }
 
     /**
