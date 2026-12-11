@@ -176,6 +176,18 @@ final class ConfigValidatorTest extends TestCase
         $this->assertSame(["$section must be an array."], $this->validator()->problems($config));
     }
 
+    public function test_a_section_that_isnt_an_array_does_not_stop_later_keys_being_checked(): void
+    {
+        $config = self::stub();
+        $config['global'] = self::SENTINEL;
+        $config['write_mode'] = 'sync';
+
+        $this->assertSame(
+            ['global must be an array.', 'write_mode must be a WriteMode case.'],
+            $this->validator()->problems($config),
+        );
+    }
+
     public function test_messages_never_include_the_value(): void
     {
         $config = self::stub();
@@ -251,6 +263,26 @@ final class ConfigValidatorTest extends TestCase
             ['global.driver needs laravel/pennant, which is not installed.'],
             $this->validator(pennantInstalled: false)->problems($config),
         );
+    }
+
+    public function test_a_driver_that_isnt_a_gate_names_the_interface_even_without_laravel_pennant(): void
+    {
+        // The Pennant check applies only to a valid gate class: anything else is the wrong class.
+        $config = self::stub();
+        $config['global']['driver'] = NotAContract::class;
+
+        $this->assertSame(
+            ['global.driver must name a class implementing '.TrackingGate::class.'.'],
+            $this->validator(pennantInstalled: false)->problems($config),
+        );
+    }
+
+    public function test_a_gate_other_than_pennants_needs_no_laravel_pennant(): void
+    {
+        $config = self::stub();
+        $config['global']['driver'] = ConfigTrackingGate::class;
+
+        $this->assertSame([], $this->validator(pennantInstalled: false)->problems($config));
     }
 
     public function test_an_unpublished_config_is_one_problem_naming_vendor_publish(): void

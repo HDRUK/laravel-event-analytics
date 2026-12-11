@@ -29,6 +29,12 @@ Run them before writing the code and check that they fail for the right reason.
   `#[DataProvider]`.
 - Feature tests extend `Hdruk\EventAnalytics\Tests\TestCase`, which boots the package in
   Orchestra Testbench. Tests that need no Laravel application extend PHPUnit's `TestCase`.
+- A hardened rule's test extends `Tests\Unit\Rules\HardenedRuleTestCase`, which runs the tests
+  every rule shares: the rule and its exported pattern reject and accept the same values,
+  non-strings, invalid UTF-8 and over-long values are rejected, and the export carries the
+  rule's limits. The rule's test supplies the rule, its expected maximum and pattern, a valid
+  value of any length, and the values the pattern rejects and accepts. Tests only that rule
+  needs, such as `SafeUrl`'s server-only checks, stay in its own test.
 - The only database is Testbench's in-memory SQLite. Never connect a test to any other database.
 - Test data uses clearly fictional placeholders, such as `user@example.com` and
   `https://example.org`.
@@ -40,7 +46,7 @@ Run them before writing the code and check that they fail for the right reason.
 | `composer test` | `tests/Unit` and `tests/Feature`, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` |
-| `composer mutate` | Infection over `src/Security` and `src/Rules` |
+| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export` and `src/Config` |
 
 ### The `performance` group
 
@@ -63,11 +69,29 @@ number should be rejected in review.
 
 ### Mutation testing
 
-Infection mutates the security code (the input sanitiser in `src/Security` and the hardened rule
-classes in `src/Rules`) and requires a minimum covered MSI of 90%. These classes are the
-package's defences against untrusted front-end input, so a test that runs them without checking
-their behaviour is a real risk. Mutation testing finds such tests; line coverage doesn't.
-Until those directories contain code, `composer mutate` reports that it is not applicable.
+Infection mutates the code that decides what input and what config are accepted, and requires a
+minimum covered MSI of 95%:
+
+- the input sanitiser (`src/Security`) and the hardened rule classes (`src/Rules`): the
+  package's defences against untrusted front-end input;
+- the schema export (`src/Export`), which decides what front-ends accept;
+- config validation (`src/Config`), which decides whether a config is valid, and so whether
+  anything is tracked.
+
+A test that runs this code without checking its behaviour is a real risk. Mutation testing finds
+such tests; line coverage doesn't.
+
+A surviving mutant gets a test, unless it can't change behaviour (a cast PHP makes anyway, say).
+Then it gets an entry in `infection.json5` that matches its exact line, with a comment giving the
+reason, so no other mutant on that line or elsewhere is hidden.
+Infection writes its temporary files to the system temp folder (`<temp>/infection`, shared by
+every project on the machine that uses Infection's default) and its logs to `build/infection`.
+After a run that finishes, Infection deletes its temporary files except PHPUnit's result caches
+(test names, results and timings), which it keeps so later runs can start with the tests that
+failed last; it deletes caches older than 30 days. A run with `--debug`, or one that stops early,
+leaves everything in place. The config sets no `tmpDir` because Infection splits its options at
+spaces, so a temp folder whose path contains a space (such as one inside a repository cloned under
+a folder name with a space) breaks the run.
 
 ### No raw SQL
 
@@ -90,3 +114,20 @@ its tests in the same change.
 
 `ConfigDefaultsTest` checks that `ConfigDefaults` (the values a missing key takes) matches the
 stub, so the two can't drift apart.
+
+### Default schema tests
+
+Each schema in `src/Schemas` has its own test, `tests/Feature/Schemas/<Schema>Test.php`. A
+schema with rules extends `DefaultSchemaTestCase`, which runs the shared tests: each invalid
+payload is rejected on its key, each valid payload is kept as sent, and the rules are within the
+exportable rule subset. The schema's test supplies the schema and both lists of payloads, which
+can't be empty, and adds any tests only it needs. `EmptySchema`, with no rules, has a plain test.
+
+`DefaultSchemaCoverageTest` fails when:
+
+- a concrete `Schema` class in `src/Schemas` has no `<Schema>Test`;
+- a schema with rules has a test that doesn't extend `DefaultSchemaTestCase`;
+- the stub's events don't use exactly the package's schemas.
+
+So a new default schema, or a stub event with a different schema, needs its test file in the
+same change.

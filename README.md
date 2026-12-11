@@ -42,6 +42,7 @@ tagged version constraint, never `dev-main`.
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 - [Testing conventions](docs/CONVENTIONS/testing.md)
+- [Using tracked event data](docs/REPORTING/using-tracked-event-data.md), for analysts and report builders
 
 ## Licence
 

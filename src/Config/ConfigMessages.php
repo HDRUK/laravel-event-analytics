@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Config;
 
 use Hdruk\EventAnalytics\Registry\EventDefinition;
+use InvalidArgumentException;
 
 /**
  * Every message the config validator produces, in one place.
@@ -33,6 +34,14 @@ final class ConfigMessages
     public const EVENT_NOT_ARRAY = 'event ":event" must be an array.';
 
     public const EVENT_SCHEMA_REQUIRED = 'event ":event": schema is required.';
+
+    public const SCHEMA_RULE = 'event ":event": property ":property": rule ":rule" is outside the exportable rule subset: :reason.';
+
+    public const SCHEMA_PROPERTY = 'event ":event": property ":property": :reason.';
+
+    public const SCHEMA_RULES_THREW = 'event ":event": building the schema\'s rules threw :exception; rules() must build its rules without side effects or database queries.';
+
+    public const SCHEMA_RULES_QUERIED = 'event ":event": the schema\'s rules() queried the database (queries run: :count); rules() must build its rules without side effects or database queries.';
 
     public const EVENT_KEY_FORMAT = 'event ":event": the key must be '.EventDefinition::KEY_FORMAT.'.';
 
@@ -102,15 +111,27 @@ final class ConfigMessages
      * Fills a message's placeholders in one pass, so placeholder-like text in a key is never
      * itself replaced.
      *
+     * Every problem and notice must say something, so a message that formats to nothing (one made
+     * only of placeholders, all filled with empty text) throws.
+     *
+     * @param  non-empty-string  $message
      * @param  array<string, string|int>  $replace  placeholder name (without the colon) => text
+     * @return non-empty-string
+     *
+     * @throws InvalidArgumentException when the message formats to an empty string
      */
     public static function format(string $message, array $replace = []): string
     {
         $pairs = [];
         foreach ($replace as $name => $text) {
-            $pairs[":$name"] = (string) $text;
+            $pairs[":$name"] = $text;
         }
 
-        return strtr($message, $pairs);
+        $formatted = strtr($message, $pairs);
+        if ($formatted === '') {
+            throw new InvalidArgumentException("The message \"$message\" formats to an empty string.");
+        }
+
+        return $formatted;
     }
 }

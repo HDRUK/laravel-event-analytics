@@ -79,7 +79,7 @@ final class ConfigDefaults
      * not in all(), because the stub's `events` are starter events rather than a default, and
      * all() mirrors the stub.
      */
-    public static function get(string $key): mixed
+    private static function get(string $key): mixed
     {
         return $key === 'events' ? [] : Arr::get(self::all(), $key);
     }

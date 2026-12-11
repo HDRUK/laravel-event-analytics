@@ -45,6 +45,8 @@ The rules:
 | Schema `token` | `null` or any string (empty means the schema route answers 404) |
 | Event keys | `log_name.event`: two parts of 1 to 64 lowercase letters, digits or `_`, joined by one `.` |
 | Event entries | Arrays with a `schema` naming a `Schema` subclass; every other key is optional |
+| Interaction event schemas | Rules within the exportable rule subset: flat properties, one type rule each (see [the exportable rule subset](../CONVENTIONS/adding-or-changing-events.md#interaction-schemas-the-exportable-rule-subset)). Server event schemas may use any Laravel rule, including rules that query when they validate, such as `exists:` |
+| Every schema's `rules()` | Must build its rules without side effects or database queries: `exists:datasets,id` is fine on a server schema (it queries only when a value is checked), `Rule::in(Dataset::pluck('slug'))` never is (it queries while the rules are built). `rules()` runs during config validation for every event; if it throws or queries the database, the event is invalid (see [why](../CONVENTIONS/adding-or-changing-events.md#why-rules-must-not-query)) |
 
 `PennantTrackingGate` (or a subclass) as `global.driver` also needs `laravel/pennant` installed.
 
@@ -88,6 +90,10 @@ A published config with these mistakes (the rest of the file is the stub's defau
         'schema' => Schemas\EmptySchema::class,
         'subject_types' => [TrackingSubject::Dataset, TrackingSubject::User],
     ],
+    'links.clicked' => [
+        'schema' => App\Tracking\Schemas\LinkClickedSchema::class, // rules(): ['url' => ['required', 'url']]
+        'channel' => Channel::Interaction,
+    ],
 ],
 ```
 
@@ -95,7 +101,7 @@ The first use of the package throws an `InvalidConfigException`, and logs one er
 this message:
 
 ```text
-Invalid event-analytics config: global.tracking_enabled must be true or false, and 6 more problems; run php artisan event-analytics:list --validate.
+Invalid event-analytics config: global.tracking_enabled must be true or false, and 8 more problems; run php artisan event-analytics:list --validate.
 ```
 
 `--validate` then lists everything it finds. The problems, which stop tracking:
@@ -108,7 +114,12 @@ event "Datasets.viewed": the key must be log_name.event, each part 1 to 64 lower
 event "Datasets.viewed": channel must be a Channel case.
 event "datasets.downloaded": subject_types must be an array of TrackingSubject cases.
 event "datasets.shared": subject_types lists TrackingSubject::Dataset, whose modelClass() must return an existing Eloquent model class.
+event "links.clicked": property "url": rule "url" is outside the exportable rule subset: it accepts javascript: and data: URLs; use SafeUrl.
+event "links.clicked": property "url": it needs exactly one type rule (string, integer, boolean, list, uuid, Rule::enum or a rule class such as SafePath), and has none.
 ```
+
+Replacing `url` with `new SafeUrl` fixes both `links.clicked` problems: it is the type rule, and
+it is in the exportable rule subset.
 
 And the notices, which don't stop tracking but are easy to miss: the typo means the
 `max_properties_bytes` you set is ignored and the default is used instead.

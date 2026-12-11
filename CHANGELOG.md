@@ -33,3 +33,18 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   `UnknownEventException` for an unknown key.
 - Config validation of event keys (`log_name.event`), of `subject_types` (cases of the
   `subjects` enum only) and of every `subjects` case's `modelClass()`.
+- `Schema::validate()`: validates an event's properties with Laravel's validator, keeps only the
+  validated keys, and rejects properties over the size limit, measured as stored JSON.
+- The six default schemas: `pages.viewed`, `clicks.clicked_referral_link` (destinations from
+  `ReferralDestination`, replaceable by overriding `destinations()`), `clicks.clicked_internal_link`,
+  `forms.submitted`, `searches.filtered`, and `EmptySchema`.
+- The hardened rule classes `Identifier`, `SafePath`, `SafeUrl` and `SafeText`, each exporting the
+  pattern and maximum length it enforces as JSON Schema.
+- `DefaultInputSanitiser`: rejects invalid UTF-8, normalises to NFC, removes control, bidi and
+  invisible characters, and trims; rejects any key that cleaning would change, and any value JSON
+  can't hold, such as an object.
+- `RulesToJsonSchema`, and config validation that an interaction event's schema stays within the
+  exportable rule subset: flat properties and lists of values, with one type rule per property.
+  Each problem names the event, the property, the rule and the reason.
+- Config validation builds every event's schema rules: a `rules()` that throws or queries the
+  database makes the config invalid.
