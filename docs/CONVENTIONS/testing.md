@@ -15,6 +15,16 @@ Run them before writing the code and check that they fail for the right reason.
 ## Style
 
 - PHPUnit **class-style** tests, one class per file, with `test_snake_case` method names.
+- Test classes are split into two sections, in this order: failure and regression tests, then
+  happy-path tests. Related tests can therefore sit in different sections.
+- A test value used more than once (set up in one place and asserted in another, or shared by
+  several tests) is a class constant, and both the setup and the assertion use it. Values shared
+  across test classes, such as `STUB_EVENT`, live in `Tests\TestCase`. Prefer scalar constants,
+  so scenarios can combine them. Two kinds of value stay literal:
+  - **Values the code computes**, such as a route URI joined from a prefix and a path: building
+    the expected value from the constants would repeat the logic under test.
+  - **Message text**, so a change of wording shows up in the test diff. An identifier inside a
+    message, such as an event key, can still come from a constant.
 - No Pest, and no doc-comment annotations: use PHPUnit attributes such as `#[Group]` and
   `#[DataProvider]`.
 - Feature tests extend `Hdruk\EventAnalytics\Tests\TestCase`, which boots the package in
@@ -63,3 +73,18 @@ Until those directories contain code, `composer mutate` reports that it is not a
 
 `tests/Unit/NoRawSqlTest.php` fails if any file in `src/` calls `DB::raw` or a `whereRaw` variant.
 Every write goes through Spatie and Eloquent with bound parameters.
+
+### Config coverage
+
+`tests/Feature/Config/ConfigCoverageTest.php` lists every config key, including each per-event
+key as `events.*.<field>`, with the tests that prove changing it changes behaviour. It fails when:
+
+- a key in `config/event-analytics.php` has no entry, or an entry names no key;
+- an entry names a test method that doesn't exist.
+
+While the package is being built, an entry may be `'pending'`. Once the build is complete,
+`PENDING_ALLOWED` is set to `false` and a pending entry fails. A new config key therefore needs
+its tests in the same change.
+
+`ConfigDefaultsTest` checks that `ConfigDefaults` (the values a missing key takes) matches the
+stub, so the two can't drift apart.

@@ -14,8 +14,6 @@ use Orchestra\Testbench\Attributes\DefineEnvironment;
 
 final class ServiceProviderTest extends TestCase
 {
-    private const STUB = __DIR__.'/../../config/event-analytics.php';
-
     private string $configPath;
 
     protected function tearDown(): void
@@ -31,16 +29,16 @@ final class ServiceProviderTest extends TestCase
 
     public function test_the_provider_boots_without_a_published_config(): void
     {
-        $this->assertNull(config('event-analytics'));
+        $this->assertNull(config(self::CONFIG_KEY));
         $this->assertNotEmpty($this->app->getProviders(EventAnalyticsServiceProvider::class));
     }
 
     public function test_the_package_stub_is_never_merged_into_the_runtime_config(): void
     {
         // A key that exists only in the package stub must not be visible.
-        $this->assertNull(config('event-analytics.config_version'));
-        $this->assertNull(config('event-analytics.global.driver'));
-        $this->assertNull(config('event-analytics.events'));
+        $this->assertNull(config(self::CONFIG_KEY.'.config_version'));
+        $this->assertNull(config(self::CONFIG_KEY.'.global.driver'));
+        $this->assertNull(config(self::CONFIG_KEY.'.events'));
     }
 
     // ── Happy path ───────────────────────────────────────────────────────────
@@ -62,7 +60,9 @@ final class ServiceProviderTest extends TestCase
         $config = require self::STUB;
 
         $this->assertIsArray($config);
-        $this->assertSame(1, $config['config_version']);
+        // Any whole number of 1 or more: raising it is a normal release change, not a test change.
+        $this->assertIsInt($config['config_version']);
+        $this->assertGreaterThanOrEqual(1, $config['config_version']);
         $this->assertSame(WriteMode::Sync, $config['write_mode']);
         $this->assertSame([
             'pages.viewed',
