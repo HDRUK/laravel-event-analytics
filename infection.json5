@@ -1,0 +1,22 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // Mutation testing covers only the input-hardening defences: the sanitiser and the rule classes.
+    "source": {
+        "directories": [
+            "src/Security",
+            "src/Rules"
+        ]
+    },
+    "tmpDir": "build/infection/tmp",
+    "logs": {
+        "text": "build/infection/infection.log",
+        "summary": "build/infection/summary.log"
+    },
+    "mutators": {
+        "@default": true
+    },
+    "minCoveredMsi": 90,
+    "testFramework": "phpunit",
+    // The performance group is left out: mutation testing makes its timings meaningless.
+    "testFrameworkOptions": "--exclude-group=performance"
+}

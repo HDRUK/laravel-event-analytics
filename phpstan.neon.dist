@@ -1,0 +1,9 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # Level 8 with no baseline file. Lowering the level needs a recorded architectural decision.
+    level: 8
+    paths:
+        - src
+    tmpDir: build/phpstan

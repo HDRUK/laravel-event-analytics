@@ -1,0 +1,5 @@
+#!/bin/sh
+# Optional: runs every local gate before a push. Switch it on with
+#   git config core.hooksPath .githooks
+# Hooks can be skipped, so the PR template still asks authors to confirm `composer check` passed.
+exec composer check

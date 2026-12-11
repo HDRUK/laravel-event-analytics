@@ -1,0 +1,93 @@
+{
+    "name": "hdruk/laravel-event-analytics",
+    "description": "Schema-led, switchable event tracking for Laravel products, written to the product's own activity_log table through spatie/laravel-activitylog.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "laravel",
+        "analytics",
+        "event-tracking",
+        "activitylog"
+    ],
+    "require": {
+        "php": "^8.3",
+        "ext-intl": "*",
+        "illuminate/contracts": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0",
+        "spatie/laravel-activitylog": "^4.10"
+    },
+    "require-dev": {
+        "infection/infection": "^0.35",
+        "larastan/larastan": "^3.0",
+        "laravel/pennant": "^1.0",
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5 || ^12.0"
+    },
+    "suggest": {
+        "laravel/pennant": "Needed only to use PennantTrackingGate as the global tracking gate."
+    },
+    "autoload": {
+        "psr-4": {
+            "Hdruk\\EventAnalytics\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Hdruk\\EventAnalytics\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Hdruk\\EventAnalytics\\EventAnalyticsServiceProvider"
+            ],
+            "aliases": {
+                "EventAnalytics": "Hdruk\\EventAnalytics\\Facades\\EventAnalytics"
+            }
+        }
+    },
+    "scripts": {
+        "lint": "pint --test",
+        "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+        "test": "phpunit",
+        "test:performance": "XDEBUG_MODE=off phpunit --group performance --do-not-fail-on-empty-test-suite",
+        "test:coverage": [
+            "Composer\\Config::disableProcessTimeout",
+            "XDEBUG_MODE=coverage phpunit --coverage-text --coverage-html build/coverage --coverage-clover build/logs/clover.xml"
+        ],
+        "mutate": [
+            "Composer\\Config::disableProcessTimeout",
+            "if [ -n \"$(find src/Security src/Rules -name '*.php' 2>/dev/null)\" ]; then XDEBUG_MODE=coverage infection --threads=max --no-progress --show-mutations; else echo 'Infection: not applicable (no PHP files in src/Security or src/Rules yet).'; fi"
+        ],
+        "urls": "git --no-pager grep --untracked -nIE '[A-Za-z][A-Za-z0-9+.-]*://|www\\.|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}' -- . ':!vendor' ':!build' ':!.phpunit.cache' ':!composer.lock'; test $? -le 1",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test",
+            "@test:performance",
+            "@mutate",
+            "@composer validate --strict",
+            "@composer audit"
+        ]
+    },
+    "scripts-descriptions": {
+        "lint": "Check code style with Laravel Pint (no changes are made).",
+        "analyse": "Run Larastan (PHPStan level 8) over src/.",
+        "test": "Run the test suite, without the performance group.",
+        "test:performance": "Run only the performance group, with Xdebug off.",
+        "test:coverage": "Run the test suite with a coverage report in build/.",
+        "mutate": "Run Infection over src/Security and src/Rules.",
+        "urls": "List every URL, www. hostname and email address in the repository, for the PR description.",
+        "check": "Run every local gate, stopping at the first failure."
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "infection/extension-installer": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

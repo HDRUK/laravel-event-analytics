@@ -1,0 +1,143 @@
+# Quality gates. Every job here except `coverage` is a required status check on
+# `main`. The `performance` group never runs in CI: shared runners give unreliable timings.
+# CI is checked by a developer, not by an agent.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSER_NO_INTERACTION: 1
+
+jobs:
+  lint:
+    name: Code style (Pint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl
+          coverage: none
+      - run: composer update --prefer-dist --no-progress
+      - run: composer lint
+
+  analyse:
+    name: Static analysis (Larastan level 8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl
+          coverage: none
+      - run: composer update --prefer-dist --no-progress
+      - run: composer analyse
+
+  tests:
+    name: Tests (PHP ${{ matrix.php }}, Laravel ${{ matrix.laravel }}${{ matrix.stability == 'prefer-lowest' && ', lowest' || '' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+        laravel: ['12', '13']
+        stability: [prefer-stable]
+        include:
+          - laravel: '12'
+            testbench: '^10.0'
+          - laravel: '13'
+            testbench: '^11.0'
+          # Products pin versions, so the lowest versions in composer.json must work.
+          - php: '8.3'
+            laravel: '12'
+            testbench: '^10.0'
+            stability: prefer-lowest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: intl, pdo_sqlite
+          coverage: none
+      - name: Get the Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ matrix.php }}-${{ matrix.laravel }}-${{ matrix.stability }}-${{ hashFiles('composer.json') }}
+      - name: Select Laravel ${{ matrix.laravel }}
+        run: composer require --dev "orchestra/testbench:${{ matrix.testbench }}" --no-update
+      - run: composer update --${{ matrix.stability }} --prefer-dist --no-progress
+      - run: composer test
+
+  coverage:
+    name: Coverage report (not a gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, pdo_sqlite
+          coverage: pcov
+      - run: composer require --dev "orchestra/testbench:^11.0" --no-update
+      - run: composer update --prefer-dist --no-progress
+      - run: composer test:coverage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: build/coverage
+
+  mutate:
+    name: Mutation testing (src/Security, src/Rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, pdo_sqlite
+          coverage: pcov
+      - run: composer update --prefer-dist --no-progress
+      - run: composer mutate
+
+  dependencies:
+    name: Dependencies (validate, audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl
+          coverage: none
+      - run: composer validate --strict
+      - run: composer update --prefer-dist --no-progress
+      - run: composer audit
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The gitleaks CLI runs from its official image, pinned by tag and digest. gitleaks-action v2
+      # needs a licence for organisation repositories, so it isn't used.
+      - name: Scan the full history
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo"
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --verbose --exit-code 1 /repo
