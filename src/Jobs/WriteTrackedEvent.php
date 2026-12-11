@@ -28,7 +28,7 @@ final class WriteTrackedEvent implements ShouldQueue
 
     public int $tries = 3;
 
-    /** @var list<positive-int> seconds before the second and third attempts, read by releaseUsingBackoff() */
+    /** @var list<positive-int> seconds before the second and third attempts, read by retryOrFail() */
     public array $backoff = [5, 30];
 
     public function __construct(public readonly PendingEvent $event) {}
@@ -49,7 +49,9 @@ final class WriteTrackedEvent implements ShouldQueue
     private function retryOrFail(Throwable $e): void
     {
         if ($this->attempts() < $this->tries) {
-            $this->releaseUsingBackoff();
+            // Not releaseUsingBackoff(), which Laravel 12 doesn't have. $tries is one more than the
+            // delays, so every retry has one.
+            $this->release($this->backoff[$this->attempts() - 1] ?? 0);
 
             return;
         }
