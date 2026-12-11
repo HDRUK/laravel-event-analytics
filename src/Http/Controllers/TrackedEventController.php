@@ -11,7 +11,6 @@ use Hdruk\EventAnalytics\Enums\TrackReason;
 use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Export\SchemaExporter;
-use Hdruk\EventAnalytics\Http\Concerns\HandlesTrackedEventRequests;
 use Hdruk\EventAnalytics\Http\Requests\TrackedEventRequest;
 use Hdruk\EventAnalytics\Http\UndefinedRoute;
 use Hdruk\EventAnalytics\Registry\EventDefinition;
@@ -55,8 +54,6 @@ use Throwable;
  */
 final class TrackedEventController
 {
-    use HandlesTrackedEventRequests;
-
     public function __construct(
         private readonly TrackedEventRequest $envelope,
         private readonly EventTracker $tracker,
@@ -75,7 +72,7 @@ final class TrackedEventController
         try {
             $sendable = $this->findEventSendableOverHttp($input['event'] ?? null);
         } catch (TrackingFailedException $e) {
-            $this->reportFailureAsNotFound($request, $e);
+            UndefinedRoute::afterFailure($request, $e);
         }
 
         ['definition' => $definition, 'subject' => $subject, 'properties' => $properties] = $this->envelope->validate($input, $sendable);
@@ -87,7 +84,7 @@ final class TrackedEventController
         try {
             $result = $this->tracker->track($definition->key, $properties, $record, ['causer' => $user]);
         } catch (TrackingFailedException $e) {
-            $this->reportFailureAsNotFound($request, $e);
+            UndefinedRoute::afterFailure($request, $e);
         }
 
         return $this->responseForResult($request, $result);
@@ -116,7 +113,7 @@ final class TrackedEventController
         try {
             return app(ResolvesTrackingUser::class)->user($request);
         } catch (Throwable $e) {
-            $this->reportFailureAsNotFound($request, new TrackingFailedException(null, TrackStatus::Skipped, TrackReason::GateError, $e::class));
+            UndefinedRoute::afterFailure($request, new TrackingFailedException(null, TrackStatus::Skipped, TrackReason::GateError, $e::class));
         }
     }
 
@@ -179,14 +176,9 @@ final class TrackedEventController
      */
     private function findEventSendableOverHttp(mixed $key): ?EventDefinition
     {
-        $registry = app(EventRegistry::class);
-        if (! is_string($key) || ! $registry->has($key)) {
-            return null;
-        }
+        $definition = is_string($key) ? app(EventRegistry::class)->all()[$key] ?? null : null;
 
-        $definition = $registry->get($key);
-
-        return app(SchemaExporter::class)->eventShouldBeExported($definition) ? $definition : null;
+        return $definition !== null && app(SchemaExporter::class)->eventShouldBeExported($definition) ? $definition : null;
     }
 
     /**

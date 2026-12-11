@@ -39,7 +39,7 @@ final class OctaneSandboxTest extends TrackingTestCase
     {
         $this->publishWith(['http.user_resolver' => RequestAttributeUserResolver::class]);
         $this->app->make('request')->attributes->set(RequestAttributeUserResolver::ATTRIBUTE, User::create());
-        $tracker = $this->app->make(EventTracker::class);
+        $tracker = $this->tracker();
         $currentUser = User::create();
 
         $sandbox = $this->sandbox();
@@ -52,7 +52,7 @@ final class OctaneSandboxTest extends TrackingTestCase
     public function test_the_gate_comes_from_the_current_container_not_the_one_the_tracker_was_built_with(): void
     {
         $this->publishWith(['global.tracking_enabled' => true]);
-        $tracker = $this->app->make(EventTracker::class);
+        $tracker = $this->tracker();
 
         $sandbox = $this->sandbox();
         $sandbox->instance(TrackingGate::class, new class implements TrackingGate

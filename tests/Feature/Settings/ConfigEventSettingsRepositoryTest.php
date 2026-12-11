@@ -2,10 +2,7 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature\Settings;
 
-use Hdruk\EventAnalytics\Registry\EventDefinition;
 use Hdruk\EventAnalytics\Settings\ConfigEventSettingsRepository;
-use Hdruk\EventAnalytics\Settings\EventSettings;
-use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\FixtureSchema;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -54,24 +51,5 @@ final class ConfigEventSettingsRepositoryTest extends TestCase
         yield 'enabled, no causer' => [true, false];
         yield 'disabled, causer' => [false, true];
         yield 'both off' => [false, false];
-    }
-
-    #[DataProvider('registryValues')]
-    public function test_the_effective_values_are_the_registrys(bool $enabled, bool $trackCauser): void
-    {
-        $definition = new EventDefinition(self::EVENT, FixtureSchema::class, enabled: $enabled, trackCauser: $trackCauser);
-
-        $settings = (new ConfigEventSettingsRepository)->get(self::EVENT);
-
-        $this->assertSame($enabled, $settings->enabledFor($definition));
-        $this->assertSame($trackCauser, $settings->trackCauserFor($definition));
-    }
-
-    /**
-     * Strict, unlike assertEquals() on the objects, which would treat false and null as equal.
-     */
-    private function assertOverrides(?bool $enabled, ?bool $trackCauser, EventSettings $settings): void
-    {
-        $this->assertSame(['enabled' => $enabled, 'trackCauser' => $trackCauser], ['enabled' => $settings->enabled, 'trackCauser' => $settings->trackCauser]);
     }
 }

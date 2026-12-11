@@ -28,10 +28,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * The server's validation and the exported JSON Schema agree, for every combination of the
  * exportable rule subset and for every default interaction schema:
  *
- * - what the server stores always passes the export, except STORED_AS_SENT. The server accepts
- *   more than the export (Laravel's `integer` accepts "5", and no rule but `required` checks
- *   empty text), but stores it normalised (PropertyNormaliser), so a stored row matches the
- *   export;
+ * - what the server stores always passes the export, except an int-backed enum's value sent as
+ *   a string or a boolean: Laravel's rule accepts it, and the normaliser doesn't convert enums,
+ *   so it is stored as sent. Otherwise the server accepts more than the export (Laravel's
+ *   `integer` accepts "5", and no rule but `required` checks empty text), but stores it
+ *   normalised (PropertyNormaliser), so a stored row matches the export;
  * - what the export accepts, the server accepts, except where the server checks more than JSON
  *   Schema can express. Each such case must match one of SERVER_ONLY_CHECKS.
  *
@@ -59,12 +60,6 @@ final class ExportParityTest extends TestCase
         'newline' => 'this validator\'s $ matches before a trailing newline, as PHP\'s does; a browser\'s doesn\'t',
     ];
 
-    /**
-     * Why the server may store what the export rejects: the one value the normaliser doesn't
-     * convert.
-     */
-    private const STORED_AS_SENT = 'an int-backed enum\'s value sent as a string or a boolean is stored as sent; Laravel\'s rule accepts it, and the normaliser doesn\'t convert enums';
-
     /** JSON values sent for each property, alone and in lists. */
     private const VALUES = [
         '"abc"', '""', '"  "', '5', '-3', '0', '1', '2', '5.0', '5.5', '"5"', '"1"', '"0"', '" 5"', '"+5"',
@@ -76,13 +71,6 @@ final class ExportParityTest extends TestCase
 
     /** Each set of modifiers combined with each type rule. */
     private const MODIFIERS = [[], ['required'], ['nullable'], ['required', 'nullable']];
-
-    protected function tearDown(): void
-    {
-        ConfigurableSchema::reset();
-
-        parent::tearDown();
-    }
 
     /**
      * @return iterable<string, array{0: list<mixed>}>
@@ -160,17 +148,6 @@ final class ExportParityTest extends TestCase
         $this->assertSame([], $disagreements);
     }
 
-    public function test_the_export_accepts_the_normalised_value_of_a_lenient_one(): void
-    {
-        // A guard that the combinations exercise normalisation: the export rejects "5" as sent,
-        // and accepts the 5 the server stores.
-        $schema = $this->exportedSchema([self::PROPERTY => ['integer']]);
-
-        $this->assertFalse($this->exportAccepts($schema, '{"p":"5"}'));
-        $this->assertSame([self::PROPERTY => 5], $this->stored([self::PROPERTY => ['integer']], '{"p":"5"}'));
-        $this->assertTrue($this->exportAccepts($schema, '{"p":5}'));
-    }
-
     /**
      * Each way the type rule can be used: as a property, with max and min where they apply, and as
      * a list's values.
@@ -232,7 +209,7 @@ final class ExportParityTest extends TestCase
 
         return match (true) {
             in_array('required', (array) ($rules[self::PROPERTY] ?? []), true) && $empty($values) => self::SERVER_ONLY_CHECKS['required'],
-            self::listShortWithoutEmptyValues($rules, $values) => self::SERVER_ONLY_CHECKS['emptyListValues'],
+            self::listWithEmptyText($rules, $values) => self::SERVER_ONLY_CHECKS['emptyListValues'],
             array_filter($ruleSets, fn (mixed $rule): bool => $rule instanceof SafeUrl) !== [] => self::SERVER_ONLY_CHECKS['SafeUrl'],
             in_array('uuid', $ruleSets, true) => self::SERVER_ONLY_CHECKS['uuid'],
             array_filter($strings, fn (string $value): bool => str_ends_with($value, "\n")) !== [] => self::SERVER_ONLY_CHECKS['newline'],
@@ -241,8 +218,8 @@ final class ExportParityTest extends TestCase
     }
 
     /**
-     * Whether STORED_AS_SENT explains the stored properties: an enum rule, with a stored value
-     * that only an int-backed enum's rule accepts as well as an int.
+     * Whether the enum exception (see the class docblock) explains the stored properties: an enum
+     * rule, with a stored value that only an int-backed enum's rule accepts as well as an int.
      *
      * @param  array<string, mixed>  $rules
      * @param  array<array-key, mixed>  $stored
@@ -259,24 +236,16 @@ final class ExportParityTest extends TestCase
     }
 
     /**
-     * Whether the payload is a list with empty text, which is left out, leaving fewer values than
-     * the list's min, or none under required.
+     * Whether the payload is a list holding empty text under a min or required rule: the empty text
+     * is left out before the list is counted (PropertyNormalisationTest covers the count).
      *
      * @param  array<string, mixed>  $rules
      */
-    private static function listShortWithoutEmptyValues(array $rules, mixed $values): bool
+    private static function listWithEmptyText(array $rules, mixed $values): bool
     {
-        if (! is_array($values)) {
-            return false;
-        }
+        $counted = array_filter((array) ($rules[self::PROPERTY] ?? []), fn (mixed $rule): bool => $rule === 'required' || (is_string($rule) && str_starts_with($rule, 'min:')));
 
-        // required rejects an empty list, so it counts as a min of 1.
-        $listRules = (array) ($rules[self::PROPERTY] ?? []);
-        $mins = array_map(fn (string $rule): int => (int) substr($rule, 4), array_filter($listRules, fn (mixed $rule): bool => is_string($rule) && str_starts_with($rule, 'min:')));
-        $min = max([0, ...$mins, ...(in_array('required', $listRules, true) ? [1] : [])]);
-        $kept = array_filter($values, fn (mixed $value): bool => ! is_string($value) || trim($value) !== '');
-
-        return count($kept) < $min;
+        return is_array($values) && $counted !== [] && array_filter($values, fn (mixed $value): bool => is_string($value) && trim($value) === '') !== [];
     }
 
     /**

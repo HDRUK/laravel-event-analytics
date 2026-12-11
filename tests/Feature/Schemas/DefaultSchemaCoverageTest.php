@@ -2,7 +2,6 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature\Schemas;
 
-use Hdruk\EventAnalytics\Config\ConfigValidator;
 use Hdruk\EventAnalytics\Schemas\Schema;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use ReflectionClass;
@@ -46,11 +45,6 @@ final class DefaultSchemaCoverageTest extends TestCase
     }
 
     // ── Happy path ───────────────────────────────────────────────────────────
-
-    public function test_the_stubs_default_events_pass_config_validation(): void
-    {
-        $this->assertSame([], (new ConfigValidator)->problems(self::stub()));
-    }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 

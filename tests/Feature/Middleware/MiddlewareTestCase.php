@@ -3,7 +3,6 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Middleware;
 
 use Closure;
-use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Http\Middleware\TrackRegisteredRoutes;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\TrackingTestCase;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\DatasetsListedSchema;
@@ -44,8 +43,6 @@ abstract class MiddlewareTestCase extends TrackingTestCase
     {
         parent::setUp();
 
-        DatasetsListedSchema::reset();
-        Exceptions::fake();
     }
 
     protected function publishWithTheListedEvent($app): void
@@ -103,16 +100,6 @@ abstract class MiddlewareTestCase extends TrackingTestCase
         $this->assertSame([], $this->rows());
         $this->assertSame([], $this->logged);
         Exceptions::assertNothingReported();
-    }
-
-    /**
-     * Asserts one TrackingFailedException was reported, with this message, and nothing written.
-     */
-    protected function assertReportedOnce(string $message): void
-    {
-        $this->assertSame([], $this->rows());
-        Exceptions::assertReportedCount(1);
-        Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->getMessage() === $message && $e->getPrevious() === null);
     }
 
     /**

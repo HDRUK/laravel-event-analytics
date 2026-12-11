@@ -19,7 +19,7 @@ use Throwable;
  *
  * The table shows each event's effective `enabled` and `track_causer`, and where each comes from:
  * the settings repository's override, or the registry (the config). The global switches, which
- * can still turn tracking off, aren't part of it.
+ * win over every event, are printed above it.
  *
  * --validate lists every problem (which stops tracking) and every notice (missing keys, unknown
  * keys and a config_version different from the package's, which don't), and exits 1 if there are

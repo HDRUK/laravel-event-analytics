@@ -30,13 +30,6 @@ final class SchemaConfigValidationTest extends TestCase
 
     private const URL_PROBLEM = 'event "links.clicked": property "link": rule "url" is outside the exportable rule subset: it accepts javascript: and data: URLs; use SafeUrl.';
 
-    protected function tearDown(): void
-    {
-        ConfigurableSchema::reset();
-
-        parent::tearDown();
-    }
-
     // ── Failure and regression tests ─────────────────────────────────────────
 
     public function test_plain_url_on_an_interaction_schema_names_the_event_property_rule_and_reason(): void
@@ -231,10 +224,7 @@ final class SchemaConfigValidationTest extends TestCase
      */
     private static function withEvent(Channel $channel): array
     {
-        $config = self::stub();
-        $config['events'] = [self::EVENT => ['schema' => ConfigurableSchema::class, 'channel' => $channel]];
-
-        return $config;
+        return self::withEvents([self::EVENT => ['schema' => ConfigurableSchema::class, 'channel' => $channel]]);
     }
 
     /**

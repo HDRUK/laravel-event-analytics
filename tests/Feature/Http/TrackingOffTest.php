@@ -4,7 +4,6 @@ namespace Hdruk\EventAnalytics\Tests\Feature\Http;
 
 use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
 use Illuminate\Support\Facades\Exceptions;
-use Laravel\Pennant\PennantServiceProvider;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -14,32 +13,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class TrackingOffTest extends EndpointTestCase
 {
-    protected function getPackageProviders($app): array
-    {
-        return [...parent::getPackageProviders($app), PennantServiceProvider::class];
-    }
-
-    protected function getEnvironmentSetUp($app): void
-    {
-        parent::getEnvironmentSetUp($app);
-
-        // Pennant's in-memory store, so an undefined flag is the gate's own error.
-        $app['config']->set('pennant.default', 'array');
-    }
+    protected const USES_PENNANT = true;
 
     // ── Failure and regression tests ─────────────────────────────────────────
-
-    /**
-     * Each way tracking is off for the whole app.
-     *
-     * @return iterable<string, array{0: array<string, mixed>, 1: array<string, mixed>}>
-     */
-    public static function offStates(): iterable
-    {
-        yield 'the tracking switch is off' => [['global.tracking_enabled' => false], []];
-        yield 'activitylog.enabled is false' => [[], ['activitylog.enabled' => false]];
-        yield 'the config is invalid' => [['strict' => 'yes'], []];
-    }
 
     /**
      * @param  array<string, mixed>  $changes
@@ -90,15 +66,6 @@ final class TrackingOffTest extends EndpointTestCase
         config(['event-analytics' => null]);
 
         $this->assertHidden($this->sendEnvelope(['event' => self::EVENT, 'properties' => self::PROPERTIES]));
-    }
-
-    /**
-     * @return iterable<string, array{0: bool}>
-     */
-    public static function strictModes(): iterable
-    {
-        yield 'non-strict' => [false];
-        yield 'strict' => [true];
     }
 
     #[DataProvider('strictModes')]

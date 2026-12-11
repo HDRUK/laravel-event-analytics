@@ -12,6 +12,7 @@ use Hdruk\EventAnalytics\Tests\Feature\Http\InputHardeningTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\RateLimitTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\SchemaRouteTest;
 use Hdruk\EventAnalytics\Tests\Feature\Http\TrackingOffTest;
+use Hdruk\EventAnalytics\Tests\Feature\Integration\DefaultEventsEndToEndTest;
 use Hdruk\EventAnalytics\Tests\Feature\Registry\EventRegistryTest;
 use Hdruk\EventAnalytics\Tests\Feature\RouteRegistrationTest;
 use Hdruk\EventAnalytics\Tests\Feature\Settings\DatabaseEventSettingsRepositoryTest;
@@ -36,21 +37,16 @@ use ReflectionProperty;
  * Every configurable key needs a test proving that changing it changes behaviour. This test fails
  * when a config key has no entry below, so a key can't be added without one.
  *
- * Each entry lists the tests that prove the key's behaviour, or 'pending' while the behaviour
- * isn't built yet. Once the build is complete, set PENDING_ALLOWED to false: from then on a
- * pending entry fails.
+ * Each entry lists the tests that prove the key's behaviour. The build is complete, so an entry
+ * marked 'pending' instead fails.
  */
 final class ConfigCoverageTest extends TestCase
 {
-    private const PENDING_ALLOWED = true;
-
-    private const PENDING = 'pending';
-
     /**
-     * Config key => the tests that prove its behaviour ('Class::method'), or 'pending'.
+     * Config key => the tests that prove its behaviour ('Class::method').
      * Per-event keys are listed as `events.*.<field>`.
      *
-     * @return array<string, list<string>|'pending'>
+     * @return array<string, list<string>>
      */
     public static function coverage(): array
     {
@@ -64,6 +60,7 @@ final class ConfigCoverageTest extends TestCase
         $input = InvalidInputTest::class;
         $verbs = VerbMethodsTest::class;
         $entryPoints = EntryPointsTest::class;
+        $endToEnd = DefaultEventsEndToEndTest::class;
         $causer = CauserTest::class;
         $rows = RowFormatTest::class;
         $writeErrors = WriteErrorTest::class;
@@ -130,11 +127,10 @@ final class ConfigCoverageTest extends TestCase
             'strict' => [
                 "$input::test_strict_mode_defaults_to_on_in_local_and_testing_and_off_elsewhere",
                 "$input::test_strict_mode_set_to_false_never_throws_for_bad_input_even_in_testing",
-                "$input::test_an_unknown_event_throws_in_strict_mode",
+                "$entryPoints::test_an_unknown_event_throws_in_strict_mode",
                 "$writeErrors::test_a_write_error_in_strict_mode_chains_the_cause_only_in_local_and_testing",
             ],
             'write_mode' => [
-                "$writeModes::test_sync_writes_the_row_during_the_call",
                 "$writeModes::test_the_global_mode_gives_its_status",
                 "$deferred::test_the_row_is_written_after_the_response_not_during_the_request",
                 "$queued::test_a_queued_call_returns_queued_and_writes_nothing_until_a_worker_runs",
@@ -216,7 +212,7 @@ final class ConfigCoverageTest extends TestCase
             'events.*.channel' => ["$registry::test_for_channel_returns_only_that_channels_events_keyed_by_event_key"],
             'events.*.description' => [
                 "$rows::test_an_events_own_description_replaces_the_rule",
-                "$rows::test_pages_viewed",
+                "$endToEnd::test_each_default_event_through_the_service",
             ],
             'events.*.subject_types' => [
                 "$envelope::test_a_subject_type_the_event_does_not_allow_gets_422",
@@ -263,23 +259,17 @@ final class ConfigCoverageTest extends TestCase
         $missing = [];
 
         foreach (self::coverage() as $tests) {
-            foreach ($tests === self::PENDING ? [] : $tests as $test) {
-                [$class, $method] = explode('::', $test);
+            // A marker such as 'pending', or any name that isn't Class::method, fails here too.
+            foreach ((array) $tests as $test) {
+                $parts = explode('::', $test, 2);
 
-                if (! method_exists($class, $method)) {
+                if (count($parts) !== 2 || ! method_exists($parts[0], $parts[1])) {
                     $missing[] = $test;
                 }
             }
         }
 
         $this->assertSame([], $missing);
-    }
-
-    public function test_no_entry_is_pending_once_the_build_is_complete(): void
-    {
-        $pending = array_keys(array_filter(self::coverage(), fn ($tests) => $tests === self::PENDING));
-
-        $this->assertSame([], self::PENDING_ALLOWED ? [] : $pending);
     }
 
     public function test_the_per_event_keys_are_read_from_the_stubs_reference_entry(): void

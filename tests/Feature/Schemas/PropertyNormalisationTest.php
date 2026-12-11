@@ -24,13 +24,6 @@ final class PropertyNormalisationTest extends TestCase
 
     private const NAME = 'value';
 
-    protected function tearDown(): void
-    {
-        ConfigurableSchema::reset();
-
-        parent::tearDown();
-    }
-
     // ── Failure and regression tests ─────────────────────────────────────────
 
     /**

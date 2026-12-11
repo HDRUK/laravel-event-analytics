@@ -361,13 +361,12 @@ final class EventTracker
             return app($definition->schema)->validate($properties, $maxBytes);
         } catch (ValidationException $e) {
             $errors = $e->errors();
-            // If the only error is that the properties are too large, rethrow the exception.
+            // The size limit is already keyed `properties`.
             if ($errors === ['properties' => [strtr(Schema::TOO_LARGE, [':max' => $maxBytes])]]) {
                 throw $e;
             }
 
             $keyed = [];
-            // otherwise, wrap the errors with the `properties.` prefix for each path.
             foreach ($errors as $path => $messages) {
                 $keyed["properties.$path"] = $messages;
             }

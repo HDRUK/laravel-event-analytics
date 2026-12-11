@@ -150,16 +150,13 @@ final class RulesToJsonSchema
         foreach ($rules as $property => $ruleSet) {
             $property = (string) $property;
 
-            // Check if the property name is valid: it should be a simple name or a list's values
-            // (name.*). Nested properties are not allowed.
             if (preg_match('/^[^.*]+(\.\*)?$/D', $property) !== 1) {
                 $this->addProblem($property, null, 'a property is a name, or name.* for the values of a list; nested properties are outside the subset');
 
                 continue;
             }
 
-            // A list's values (name.*): converted with the list itself, below. A problem here only
-            // if there's no list at all.
+            // A list's values: converted with the list itself, below.
             if (str_ends_with($property, '.*')) {
                 $list = substr($property, 0, -2);
                 if (! array_key_exists($list, $rules)) {
@@ -169,13 +166,9 @@ final class RulesToJsonSchema
                 continue;
             }
 
-            // Convert the property itself to JSON Schema.
             $converted = $this->convertProperty($property, $ruleSet);
-
-            // Merge the converted property schema with any list values schema.
             $properties[$property] = array_merge($converted['schema'], $this->convertListValues($property, $converted['type'], $rules));
 
-            // If the property is required, add it to the list of required properties.
             if ($converted['required']) {
                 $required[] = $property;
             }
@@ -203,27 +196,22 @@ final class RulesToJsonSchema
     {
         $hasValuesRules = array_key_exists("$property.*", $rules);
 
-        // Not a list, and no values' rules: nothing to convert.
         if ($type !== 'list' && ! $hasValuesRules) {
             return [];
         }
 
-        // Not a list, but has values' rules: add a problem and skip them.
         if ($type !== 'list') {
             $this->addValuesWithoutListProblem($property);
 
             return [];
         }
 
-        // A list with no values' rules: add a problem and skip it.
         if (! $hasValuesRules) {
             $this->addProblem($property, 'list', 'everything under it would be stored unchecked; add field.* rules');
 
             return [];
         }
 
-        // Convert the list's values exactly as a property is converted, with the same checks, then
-        // reject a list of lists.
         $convertedValues = $this->convertProperty("$property.*", $rules["$property.*"]);
         if ($convertedValues['type'] === 'list') {
             $this->addProblem("$property.*", 'list', 'a list\'s values can\'t be lists');

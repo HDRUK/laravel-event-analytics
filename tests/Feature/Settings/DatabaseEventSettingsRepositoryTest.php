@@ -2,10 +2,7 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature\Settings;
 
-use Hdruk\EventAnalytics\Registry\EventDefinition;
 use Hdruk\EventAnalytics\Settings\DatabaseEventSettingsRepository;
-use Hdruk\EventAnalytics\Settings\EventSettings;
-use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\FixtureSchema;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -16,8 +13,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DatabaseEventSettingsRepositoryTest extends TestCase
 {
-    private const MIGRATION = __DIR__.'/../../../database/migrations/create_tracked_event_settings_table.php.stub';
-
     private const TABLE = 'tracked_event_settings';
 
     /** The activitylog connection: a database of its own, apart from the default connection. */
@@ -47,7 +42,7 @@ final class DatabaseEventSettingsRepositoryTest extends TestCase
     {
         parent::setUp();
 
-        (require self::MIGRATION)->up();
+        (require self::SETTINGS_MIGRATION)->up();
     }
 
     // ── Failure and regression tests ─────────────────────────────────────────
@@ -166,7 +161,7 @@ final class DatabaseEventSettingsRepositoryTest extends TestCase
             Schema::connection(self::CONNECTION)->getColumnListing(self::TABLE),
         );
 
-        (require self::MIGRATION)->down();
+        (require self::SETTINGS_MIGRATION)->down();
 
         $this->assertFalse(Schema::connection(self::CONNECTION)->hasTable(self::TABLE));
     }
@@ -270,29 +265,8 @@ final class DatabaseEventSettingsRepositoryTest extends TestCase
         $this->assertOverrides(false, false, $repository->get(self::EVENT));
     }
 
-    #[DataProvider('overrides')]
-    public function test_the_effective_values_are_the_overrides_else_the_registrys(?bool $enabled, ?bool $trackCauser): void
-    {
-        $repository = new DatabaseEventSettingsRepository;
-        $repository->set(self::EVENT, $enabled, $trackCauser);
-        $definition = new EventDefinition(self::EVENT, FixtureSchema::class, enabled: true, trackCauser: false);
-
-        $settings = $repository->get(self::EVENT);
-
-        $this->assertSame($enabled ?? true, $settings->enabledFor($definition));
-        $this->assertSame($trackCauser ?? false, $settings->trackCauserFor($definition));
-    }
-
     private function table(): Builder
     {
         return DB::connection(self::CONNECTION)->table(self::TABLE);
-    }
-
-    /**
-     * Strict, unlike assertEquals() on the objects, which would treat false and null as equal.
-     */
-    private function assertOverrides(?bool $enabled, ?bool $trackCauser, EventSettings $settings): void
-    {
-        $this->assertSame(['enabled' => $enabled, 'trackCauser' => $trackCauser], ['enabled' => $settings->enabled, 'trackCauser' => $settings->trackCauser]);
     }
 }

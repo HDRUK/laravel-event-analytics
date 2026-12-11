@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * an instance's behaviour. The alternatives were one schema class per behaviour under test (a
  * bound subject, each kind of exception), or a non-final fixture bound into the container per
  * test; both mean more code than a one-line closure. The closures are static so every instance
- * shares them, and reset() clears them before each test so none leaks into the next.
+ * shares them, and TestCase::tearDown() resets them after every test so none leaks into the next.
  */
 final class DatasetsListedSchema extends Schema
 {

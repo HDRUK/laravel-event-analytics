@@ -6,7 +6,6 @@ use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Laravel\Pennant\Feature;
-use Laravel\Pennant\PennantServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
@@ -16,16 +15,11 @@ final class PennantTrackingGateTest extends TestCase
 
     private const ATTRIBUTION_FLAG = 'product-attribution';
 
-    protected function getPackageProviders($app): array
-    {
-        return [...parent::getPackageProviders($app), PennantServiceProvider::class];
-    }
+    protected const USES_PENNANT = true;
 
     protected function getEnvironmentSetUp($app): void
     {
         parent::getEnvironmentSetUp($app);
-
-        $app['config']->set('pennant.default', 'array');
 
         $config = self::stub();
         $config['global']['driver'] = PennantTrackingGate::class;
@@ -80,38 +74,6 @@ final class PennantTrackingGateTest extends TestCase
         $this->assertTrue((new PennantTrackingGate)->trackingEnabled());
     }
 
-    public function test_an_unknown_flag_activated_later_in_the_request_is_no_longer_an_error(): void
-    {
-        $this->assertSame(1, $this->driverErrors(fn () => (new PennantTrackingGate)->trackingEnabled()));
-
-        Feature::for(null)->activate(self::TRACKING_FLAG);
-
-        $this->assertTrue((new PennantTrackingGate)->trackingEnabled());
-    }
-
-    public function test_an_unknown_flag_updated_for_every_scope_is_looked_up_again(): void
-    {
-        $this->assertSame(1, $this->driverErrors(fn () => (new PennantTrackingGate)->trackingEnabled()));
-
-        // Pennant updates only the scopes a flag is stored for, so it is still unknown...
-        Feature::activateForEveryone(self::TRACKING_FLAG);
-        $this->assertSame(1, $this->driverErrors(fn () => (new PennantTrackingGate)->trackingEnabled()));
-
-        // ...but it clears its cache for the flag, so a definition added since is now found.
-        Feature::define(self::TRACKING_FLAG, true);
-        Feature::activateForEveryone(self::TRACKING_FLAG);
-        $this->assertTrue((new PennantTrackingGate)->trackingEnabled());
-    }
-
-    public function test_an_unknown_flag_activated_for_another_scope_is_still_an_error(): void
-    {
-        $this->assertSame(1, $this->driverErrors(fn () => (new PennantTrackingGate)->trackingEnabled()));
-
-        Feature::for(new User)->activate(self::TRACKING_FLAG);
-
-        $this->assertSame(1, $this->driverErrors(fn () => (new PennantTrackingGate)->trackingEnabled()));
-    }
-
     public function test_the_same_flag_unknown_in_another_scope_does_not_make_the_gate_fail(): void
     {
         // The gate reads the null scope only: a lookup the host makes for a user is not its concern.
@@ -131,18 +93,7 @@ final class PennantTrackingGateTest extends TestCase
 
     // ── Happy path ───────────────────────────────────────────────────────────
 
-    /**
-     * @return iterable<string, array{0: bool, 1: bool}>
-     */
-    public static function flagValues(): iterable
-    {
-        yield 'both on' => [true, true];
-        yield 'tracking on, attribution off' => [true, false];
-        yield 'tracking off, attribution on' => [false, true];
-        yield 'both off' => [false, false];
-    }
-
-    #[DataProvider('flagValues')]
+    #[DataProvider('switchCombinations')]
     public function test_the_switches_are_the_configured_flags_defined_in_code(bool $tracking, bool $attribution): void
     {
         Feature::define(self::TRACKING_FLAG, $tracking);
@@ -154,7 +105,7 @@ final class PennantTrackingGateTest extends TestCase
         $this->assertSame($attribution, $gate->attributionEnabled());
     }
 
-    #[DataProvider('flagValues')]
+    #[DataProvider('switchCombinations')]
     public function test_the_switches_are_the_configured_flags_stored_in_the_null_scope(bool $tracking, bool $attribution): void
     {
         // A seeded flag, with no definition in code.

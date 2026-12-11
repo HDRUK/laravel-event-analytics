@@ -56,7 +56,7 @@ server code ──► EventTracker (facade: EventAnalytics)
 | `Http\Middleware\TrackRegisteredRoutes` | Tracks the events whose `routes` match the route's name, after the response. |
 | `Http\Concerns\TracksAfterResponse` | What both middleware share: the time in `handle()`, the status check and the calls to the tracker in `terminate()`. |
 | `Tracking\TrackingContext` | What a schema's extractors read: the request, and the response with its JSON decoded once. |
-| `Http\Concerns\HandlesTrackedEventRequests` | What both controllers share: reporting a tracking failure before answering an undefined route's 404. |
+| `Http\UndefinedRoute` | Every 404 the package's routes give: the host's own undefined-route response, made by Laravel's router. `afterFailure()` reports a tracking failure first, without its cause. |
 | `Http\Requests\TrackedEventRequest` | The body's rules: `event`, `subject` and `properties`, and nothing else. A plain class, not a `FormRequest`, so nothing decodes the body before the size check. |
 | `Contracts\SanitisesInput` | Cleans untrusted strings before validation; `Security\DefaultInputSanitiser` by default (`http.sanitiser`). |
 

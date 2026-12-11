@@ -7,7 +7,6 @@ use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Enums\WriteMode;
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\TrackingTestCase;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -27,14 +26,7 @@ final class DeferredWritesTest extends TrackingTestCase
     private const PATH = '/datasets';
 
     /** A property value that must never reach a report. */
-    private const SENTINEL_PATH = '/SENTINEL-VALUE-7f3a';
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Exceptions::fake();
-    }
+    private const SENTINEL_PATH = '/'.self::SENTINEL;
 
     // ── Failure and regression tests ─────────────────────────────────────────
 
@@ -104,10 +96,5 @@ final class DeferredWritesTest extends TrackingTestCase
         $this->assertSame([], $this->rows());
         $this->runDeferredCallbacks();
         $this->assertCount(1, $this->rows());
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

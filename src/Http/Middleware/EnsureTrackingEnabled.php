@@ -35,8 +35,7 @@ final class EnsureTrackingEnabled
         } catch (InvalidConfigException) {
             UndefinedRoute::abort($request);
         } catch (Throwable $e) {
-            report(new TrackingFailedException(null, TrackStatus::Skipped, TrackReason::GateError, $e::class));
-            UndefinedRoute::abort($request);
+            UndefinedRoute::afterFailure($request, new TrackingFailedException(null, TrackStatus::Skipped, TrackReason::GateError, $e::class));
         }
 
         if (! $on) {

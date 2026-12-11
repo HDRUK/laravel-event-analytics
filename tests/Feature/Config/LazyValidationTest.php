@@ -19,16 +19,7 @@ final class LazyValidationTest extends TestCase
 
     // ── Failure and regression tests ─────────────────────────────────────────
 
-    /**
-     * @return iterable<string, array{0: string}>
-     */
-    public static function environments(): iterable
-    {
-        yield 'testing (strict by default)' => ['testing'];
-        yield 'production (not strict)' => ['production'];
-    }
-
-    #[DataProvider('environments')]
+    #[DataProvider('strictAndNonStrictEnvironments')]
     public function test_an_unpublished_config_throws_on_use_naming_vendor_publish_and_logs_nothing(string $environment): void
     {
         $this->app['env'] = $environment;
@@ -37,7 +28,7 @@ final class LazyValidationTest extends TestCase
         $this->assertSame([], $this->logged);
     }
 
-    #[DataProvider('environments')]
+    #[DataProvider('strictAndNonStrictEnvironments')]
     public function test_an_invalid_config_throws_on_use_whatever_the_environment_strict_mode_or_switches_say(string $environment): void
     {
         $this->app['env'] = $environment;

@@ -170,7 +170,8 @@ signed-in user is stored as the causer).
   `laravel/pennant`. Seed both flags in your own way (a seeder that inserts missing flags, a
   deployment step or a migration), or define them in code. A flag that is neither defined nor
   stored is an error, not "off": the package stops tracking and reports it, and the routes
-  answer 404, until the flag exists. If your flag seeder deletes flags it doesn't know, add the
+  answer 404, until the flag exists. A flag created during a request or queue job is read from
+  the next one. If your flag seeder deletes flags it doesn't know, add the
   two names to its list.
 - **Your own class**, implementing `Hdruk\EventAnalytics\Contracts\TrackingGate`, for another
   flag system.

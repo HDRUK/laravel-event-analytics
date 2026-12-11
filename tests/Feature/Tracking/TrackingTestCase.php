@@ -2,12 +2,17 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature\Tracking;
 
+use Hdruk\EventAnalytics\Enums\TrackReason;
+use Hdruk\EventAnalytics\Enums\TrackStatus;
+use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Tests\TestCase;
+use Hdruk\EventAnalytics\Tracking\EventTracker;
+use Hdruk\EventAnalytics\Tracking\TrackResult;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Activitylog\ActivitylogServiceProvider;
 use stdClass;
@@ -30,6 +35,20 @@ abstract class TrackingTestCase extends TestCase
         'add_batch_uuid_column_to_activity_log_table' => 'AddBatchUuidColumnToActivityLogTable',
     ];
 
+    /**
+     * Each environment, and whether strict mode is on there by default: where errors may carry
+     * debugging detail.
+     *
+     * @return iterable<string, array{0: string, 1: bool}>
+     */
+    public static function environmentsAndDefaultStrictness(): iterable
+    {
+        yield 'local' => ['local', true];
+        yield 'testing' => ['testing', true];
+        yield 'staging' => ['staging', false];
+        yield 'production' => ['production', false];
+    }
+
     protected function getPackageProviders($app): array
     {
         return [...parent::getPackageProviders($app), ActivitylogServiceProvider::class];
@@ -39,6 +58,8 @@ abstract class TrackingTestCase extends TestCase
     {
         parent::setUp();
 
+        // Reported tracking failures are asserted on, never logged.
+        Exceptions::fake();
         $this->createActivityLogTable();
 
         foreach (['users', 'datasets', 'enquiries'] as $table) {
@@ -90,23 +111,23 @@ abstract class TrackingTestCase extends TestCase
     }
 
     /**
-     * Publishes the stub with some keys changed. Event fields are changed separately, because an
-     * event key's dot can't be part of a dot-notation path.
-     *
-     * @param  array<string, mixed>  $changes  dot-notation key => value
-     * @param  array<string, array<string, mixed>>  $eventChanges  event key => field => value
+     * Asserts one TrackingFailedException was reported, with this message, and nothing written.
      */
-    protected function publishWith(array $changes = [], array $eventChanges = []): void
+    protected function assertReportedOnce(string $message): void
     {
-        $config = self::stub();
-        foreach ($changes as $key => $value) {
-            Arr::set($config, $key, $value);
-        }
-        foreach ($eventChanges as $event => $fields) {
-            $config['events'][$event] = [...$config['events'][$event] ?? [], ...$fields];
-        }
+        $this->assertSame([], $this->rows());
+        Exceptions::assertReportedCount(1);
+        Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->getMessage() === $message && $e->getPrevious() === null);
+    }
 
-        $this->publish($config);
+    protected function assertResult(TrackStatus $status, ?TrackReason $reason, TrackResult $result): void
+    {
+        $this->assertSame([$status, $reason], [$result->status, $result->reason]);
+    }
+
+    protected function tracker(): EventTracker
+    {
+        return $this->app->make(EventTracker::class);
     }
 
     /**

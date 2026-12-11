@@ -3,11 +3,13 @@
 namespace Hdruk\EventAnalytics\Tests\Fixtures\Schemas;
 
 use Hdruk\EventAnalytics\Schemas\Schema;
+use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * A schema whose rules and messages a test sets. Tests that use it reset it in tearDown().
+ * A schema whose rules and messages a test sets, through static properties for the reason given
+ * in DatasetsListedSchema. TestCase::tearDown() resets it after every test.
  */
 final class ConfigurableSchema extends Schema
 {
@@ -40,7 +42,7 @@ final class ConfigurableSchema extends Schema
         }
 
         if (self::$throws) {
-            throw new RuntimeException('SENTINEL-VALUE-7f3a');
+            throw new RuntimeException(TestCase::SENTINEL);
         }
 
         return self::$rules;

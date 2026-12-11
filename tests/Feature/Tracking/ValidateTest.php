@@ -17,13 +17,6 @@ final class ValidateTest extends TrackingTestCase
 {
     private const EVENT = 'pages.viewed';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Exceptions::fake();
-    }
-
     // ── Failure and regression tests ─────────────────────────────────────────
 
     public function test_an_unknown_event_throws_even_in_non_strict_mode(): void
@@ -81,10 +74,5 @@ final class ValidateTest extends TrackingTestCase
             ['pages', 'viewed', 'page_viewed', ['path' => '/datasets'], $dataset->getMorphClass(), $dataset->getKey(), null, null],
             [$pending->logName, $pending->event, $pending->description, $pending->properties, $pending->subjectType, $pending->subjectId, $pending->causerType, $pending->causerId],
         );
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

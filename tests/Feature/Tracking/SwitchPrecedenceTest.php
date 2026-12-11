@@ -9,12 +9,9 @@ use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
 use Hdruk\EventAnalytics\Settings\DatabaseEventSettingsRepository;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
-use Hdruk\EventAnalytics\Tracking\TrackResult;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Exceptions;
 use Laravel\Pennant\Feature;
-use Laravel\Pennant\PennantServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
@@ -31,26 +28,7 @@ final class SwitchPrecedenceTest extends TrackingTestCase
     /** Fails the event's SafePath rule. */
     private const INVALID_PROPERTIES = ['path' => '//evil.example.com'];
 
-    private const SETTINGS_MIGRATION = __DIR__.'/../../../database/migrations/create_tracked_event_settings_table.php.stub';
-
-    protected function getPackageProviders($app): array
-    {
-        return [...parent::getPackageProviders($app), PennantServiceProvider::class];
-    }
-
-    protected function getEnvironmentSetUp($app): void
-    {
-        parent::getEnvironmentSetUp($app);
-
-        $app['config']->set('pennant.default', 'array');
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Exceptions::fake();
-    }
+    protected const USES_PENNANT = true;
 
     // ── Failure and regression tests ─────────────────────────────────────────
 
@@ -152,6 +130,7 @@ final class SwitchPrecedenceTest extends TrackingTestCase
 
     public function test_an_override_disables_an_event_the_config_enables(): void
     {
+        $this->publishWith();
         $this->useDatabaseSettings();
         (new DatabaseEventSettingsRepository)->set(self::EVENT, false, null);
 
@@ -287,7 +266,8 @@ final class SwitchPrecedenceTest extends TrackingTestCase
 
     public function test_an_override_enables_an_event_the_config_disables(): void
     {
-        $this->useDatabaseSettings([self::EVENT => ['enabled' => false]]);
+        $this->publishWith([], [self::EVENT => ['enabled' => false]]);
+        $this->useDatabaseSettings();
         (new DatabaseEventSettingsRepository)->set(self::EVENT, true, null);
 
         $this->assertSame(TrackStatus::Written, $this->tracker()->track(self::EVENT, self::PROPERTIES)->status);
@@ -305,7 +285,8 @@ final class SwitchPrecedenceTest extends TrackingTestCase
     #[DataProvider('causerOverrides')]
     public function test_an_override_of_track_causer_wins_over_the_config(bool $configured, bool $override): void
     {
-        $this->useDatabaseSettings([self::EVENT => ['track_causer' => $configured]]);
+        $this->publishWith([], [self::EVENT => ['track_causer' => $configured]]);
+        $this->useDatabaseSettings();
         (new DatabaseEventSettingsRepository)->set(self::EVENT, null, $override);
         $user = User::create();
         $this->actingAs($user);
@@ -335,20 +316,6 @@ final class SwitchPrecedenceTest extends TrackingTestCase
     }
 
     /**
-     * @param  array<string, array<string, mixed>>  $eventChanges
-     */
-    private function useDatabaseSettings(array $eventChanges = []): void
-    {
-        (require self::SETTINGS_MIGRATION)->up();
-        $this->publishWith(['settings.driver' => DatabaseEventSettingsRepository::class], $eventChanges);
-    }
-
-    private function assertResult(TrackStatus $status, ?TrackReason $reason, TrackResult $result): void
-    {
-        $this->assertSame([$status, $reason], [$result->status, $result->reason]);
-    }
-
-    /**
      * @param  class-string  $cause
      */
     private function assertReportedFailure(TrackStatus $status, TrackReason $reason, string $cause): void
@@ -358,11 +325,6 @@ final class SwitchPrecedenceTest extends TrackingTestCase
             && $e->reason === $reason
             && $e->causeClass === $cause
             && $e->getPrevious() === null);
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 
     private static function onOff(bool $value): string
