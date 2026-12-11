@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Tests\Feature;
 
 use Hdruk\EventAnalytics\Http\Middleware\EnsureTrackingEnabled;
+use Hdruk\EventAnalytics\Http\Middleware\TrackEvent;
 use Hdruk\EventAnalytics\Http\Middleware\VerifyServerToken;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Routing\Route;
@@ -14,6 +15,9 @@ final class RouteRegistrationTest extends TestCase
     private const STORE = 'api.tracked_events.store';
 
     private const SCHEMAS = 'api.tracked_events.schemas';
+
+    /** The middleware alias for tracking one event on a route: `track-event:{key}`. */
+    private const ALIAS = 'track-event';
 
     // Non-default route keys, shared by the scenarios that set them and the tests that check them.
     // Expected URIs stay literal in the tests, so they check how prefix and path are joined.
@@ -40,6 +44,18 @@ final class RouteRegistrationTest extends TestCase
         $this->assertNull($this->route(self::SCHEMAS));
     }
 
+    public function test_an_unpublished_config_registers_no_middleware_alias(): void
+    {
+        $this->assertArrayNotHasKey(self::ALIAS, $this->app['router']->getMiddleware());
+    }
+
+    #[DefineEnvironment('publishWithAnInvalidRouteKey')]
+    public function test_an_invalid_config_still_registers_the_track_event_alias(): void
+    {
+        // The config is checked on first use, never at boot, so a route using the alias still loads.
+        $this->assertSame(TrackEvent::class, $this->app['router']->getMiddleware()[self::ALIAS] ?? null);
+    }
+
     #[DefineEnvironment('publishWithAnInvalidRouteKey')]
     public function test_an_invalid_route_key_registers_no_routes_and_the_app_still_boots(): void
     {
@@ -52,6 +68,12 @@ final class RouteRegistrationTest extends TestCase
     {
         $this->assertNull($this->route(self::STORE));
         $this->assertNotNull($this->route(self::SCHEMAS));
+    }
+
+    #[DefineEnvironment('publishTheStub')]
+    public function test_the_track_event_alias_is_registered(): void
+    {
+        $this->assertSame(TrackEvent::class, $this->app['router']->getMiddleware()[self::ALIAS] ?? null);
     }
 
     #[DefineEnvironment('publishTheStub')]

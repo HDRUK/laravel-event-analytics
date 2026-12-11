@@ -16,7 +16,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 
 - Package skeleton: service provider, config stub (`config_version` 1) published with
   `--tag=event-analytics-config`, `EventAnalytics` facade, and the `Channel`, `WriteMode`,
-  `TrackStatus`, `TrackReason` and `ReferralDestination` enums.
+  `TrackStatus`, `TrackReason` and `ReferralDestination` enums. `TrackReason::status()` gives
+  the status each reason belongs to (`Skipped` or `Failed`).
 - Quality gates: Pint, Larastan level 8, PHPUnit, Infection, the raw-SQL check, the URL report,
   `composer check` and GitHub Actions CI.
 - Config validation: the published config is validated on first use, once per process. An
@@ -62,14 +63,15 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   checks the config, the global switches, the event, its `enabled`, its properties (and a verb's
   subject) and its causer, in that order, and returns a `TrackResult`. Switches are checked
   before input, so a switched-off event never reports or throws for bad input.
-- `ActivityWriter`: writes each row through Spatie's `activity()` builder, with the subject and
+- `ActivityWriter`: writes each row in its write mode, through Spatie's `activity()` builder, with the subject and
   causer taken as captured (never reloaded), no batch UUID, and timestamps in the app's timezone.
 - `DefaultTrackingUserResolver` (the signed-in user on `http.guard`), and `http.user_resolver` to
   replace it. Only an Eloquent model is stored as the causer.
 - `TrackingFailedException`: tracking failures are reported with the event key, status, reason
   and the cause's class only, never a value. Strict mode (`strict`, on by default in `local` and
   `testing`) throws instead; its exception chains the cause only in `local` and `testing`.
-- `PendingEvent`: a validated event, ready to write, holding only scalars.
+- `PendingEvent`: a validated event, ready to write, holding only scalars; `PendingEvent::for()`
+  builds one from an event definition.
 - The `defer` and `queue` write modes (`write_mode`, globally or per event). `defer` writes after
   the response, even a 4xx or 5xx one, and returns `Deferred`; `queue` dispatches the
   `WriteTrackedEvent` job on `queue.connection` and `queue.name` and returns `Queued`. Both write
@@ -105,6 +107,12 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   `requires_auth`, `subject_types` and its properties' JSON Schema, and a `version` (the
   SHA-256 of the events) to tell when to refresh. `SchemaExporter` builds it, and decides which
   events may be sent over HTTP, so the route and the endpoint always agree.
+- The `track-event:{key}` middleware (alias registered when the config is published; several
+  keys as `track-event:{key},{key}`) and
+  `TrackRegisteredRoutes` (for a host to add globally or to a group), which track successful and
+  redirect responses after the response has been sent. A schema's optional `fromHttp()` and
+  `subjectFromHttp()` build the properties and subject from a `TrackingContext` (the request,
+  and the response with its JSON decoded once); their output is sanitised, then validated.
 - `VerifyServerToken`, second on the schema route: a request without the configured token in
   `X-Event-Analytics-Token` gets an undefined route's 404, and with no token configured every
   request does.

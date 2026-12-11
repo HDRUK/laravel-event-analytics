@@ -27,4 +27,16 @@ enum TrackReason: string
 
     /** Failed: the row couldn't be written. */
     case WriteError = 'write_error';
+
+    /**
+     * The status a result with this reason has: Skipped when a switch or driver stopped the call,
+     * Failed when the call itself went wrong.
+     */
+    public function status(): TrackStatus
+    {
+        return match ($this) {
+            self::DisabledGlobally, self::GateError, self::DisabledEvent => TrackStatus::Skipped,
+            self::UnknownEvent, self::InvalidProperties, self::InvalidSubject, self::WriteError => TrackStatus::Failed,
+        };
+    }
 }

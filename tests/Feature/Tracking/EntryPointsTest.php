@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Tracking;
 
 use Closure;
+use Hdruk\EventAnalytics\Contracts\SanitisesInput;
 use Hdruk\EventAnalytics\Enums\TrackReason;
 use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -242,6 +244,20 @@ final class EntryPointsTest extends TrackingTestCase
     }
 
     // ── Happy path ───────────────────────────────────────────────────────────
+
+    #[DataProvider('entryPoints')]
+    public function test_properties_from_server_code_are_never_sanitised(Closure $call): void
+    {
+        // Server code is trusted: its properties are validated, not sanitised. Only HTTP input is.
+        $this->publishEvents(['strict' => true]);
+        $sanitiser = Mockery::spy(SanitisesInput::class);
+        $this->app->instance(SanitisesInput::class, $sanitiser);
+
+        $result = $call($this->tracker(), self::USERS, User::create(), self::VALID_CHANGE);
+
+        $this->assertSame(TrackStatus::Written, $result->status);
+        $sanitiser->shouldNotHaveReceived('sanitise');
+    }
 
     #[DataProvider('entryPoints')]
     public function test_a_valid_call_writes_its_event_with_the_subject_and_the_signed_in_causer(Closure $call): void

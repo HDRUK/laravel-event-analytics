@@ -274,10 +274,11 @@ final class RulesToJsonSchema
             }
         }
 
-        if (count($types) !== 1) {
-            $this->addProblem($property, null, $types === []
+        $typeCount = count($types);
+        if ($typeCount !== 1) {
+            $this->addProblem($property, null, $typeCount === 0
                 ? 'it needs exactly one type rule (string, integer, boolean, list, uuid, Rule::enum or a rule class such as SafePath), and has none'
-                : 'it needs exactly one type rule, and has '.count($types).': '.implode(', ', array_column($types, 0)));
+                : "it needs exactly one type rule, and has $typeCount: ".implode(', ', array_column($types, 0)));
 
             return ['schema' => [], 'type' => null, 'required' => $required];
         }
