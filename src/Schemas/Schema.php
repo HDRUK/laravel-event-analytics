@@ -60,18 +60,24 @@ abstract class Schema
 
     /**
      * Validates the properties with Laravel's validator, keeping only the validated keys: keys
-     * without a rule are dropped. Then checks their size, measured as stored (JSON-encoded), so
-     * dropped keys never count.
+     * without a rule are dropped. Then normalises them for storage (PropertyNormaliser: each
+     * integer and boolean value as that type, empty text left out), and checks their size, measured as
+     * stored (JSON-encoded), so dropped keys never count.
      *
      * @param  array<array-key, mixed>  $properties
      * @param  positive-int  $maxBytes  the event's max_properties_bytes, else the global value
-     * @return array<array-key, mixed> the validated properties
+     * @return array<array-key, mixed> the validated properties, normalised for storage
      *
      * @throws ValidationException on the invalid property, or on `properties` when too large
      */
     final public function validate(array $properties, int $maxBytes): array
     {
-        $validated = Validator::make($properties, $this->rules(), $this->messages())->validated();
+        $rules = $this->rules();
+        $validate = fn (array $values): array => Validator::make($values, $rules, $this->messages())->validated();
+
+        // Stored values are normalised after validation, which runs again if that changed
+        // anything: see PropertyNormaliser for why. Without it: $validated = $validate($properties).
+        $validated = PropertyNormaliser::normalise($validate($properties), $rules, $validate);
 
         if (strlen(json_encode($validated, JSON_THROW_ON_ERROR)) > $maxBytes) {
             throw ValidationException::withMessages(['properties' => strtr(self::TOO_LARGE, [':max' => $maxBytes])]);

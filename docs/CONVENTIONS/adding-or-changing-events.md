@@ -41,9 +41,60 @@ final class ReportDownloadedSchema extends Schema
 - **Use the hardened rule classes** for strings from the front-end or from request data, never
   plain `string` or `url`. See [security](security.md) for which to use, and for writing your
   own rule class when none of them fits.
-- **Empty strings skip rules that aren't required.** Laravel doesn't run a rule such as
-  `new Identifier` on an empty string unless the attribute is `required`. Add `required` to list
-  items too (`'filter_keys.*' => ['required', new Identifier]`), or an empty item is stored.
+- **Empty text means "no value".** An empty or whitespace-only string is left out before the row
+  is stored, for a property and for a list's values alike, and rejected under `required` (see
+  below).
+- **Values are stored normalised.** See [how properties are stored](#how-properties-are-stored).
+
+### How properties are stored
+
+Validation is as lenient as Laravel's own: `integer` accepts `"5"`, `" 5"` and `true`; `boolean`
+accepts `1`, `0`, `"1"` and `"0"`; and no rule but `required` checks empty text. So server code,
+and extractors reading query strings and route parameters (which are always strings), can track
+values without casting them first.
+
+What is stored is stricter. Once the properties pass validation, `Schemas\PropertyNormaliser`
+normalises them:
+
+| Validated value | Stored as |
+|---|---|
+| Under `integer` (or `int`) | An int: `"5"` → `5`, `true` → `1` |
+| Under `boolean` (or `bool`) | `true` or `false`: `"0"` → `false`, `1` → `true` |
+| An empty or whitespace-only string, under any rule | Left out, as if never sent; removed from a list's values. Under `required`, Laravel has already rejected it |
+| Anything else, and nested properties | As validated |
+
+If that changed anything, the properties are validated again, so what is stored always passes the
+schema:
+
+| Rules | Sent | Result |
+|---|---|---|
+| `'note' => ['string']` or `['nullable', 'string']` | `""` | Left out |
+| `'note' => ['required', 'string']` | `""` | Rejected by `required` |
+| `'tags.*' => ['string']` | `["a", ""]` | `["a"]` stored |
+| `'tags.*' => ['required', 'string']` | `["a", ""]` | Rejected on `tags.1` |
+| `'tags' => ['list', 'min:2']`, `'tags.*' => ['string']` | `["a", ""]` | Rejected: without `""`, `["a"]` is too short |
+| `'code' => ['integer', 'digits:3']` | `"007"` | Rejected: stored as `7`, it fails `digits:3` |
+
+**Why.** Reports filter and aggregate on stored properties. A count stored as `5` in one row, `"5"`
+in the next and `""` in a third makes every report cast and guard against each form, and a filter
+on one form silently misses the others. Normalising keeps tracking easy to call, from server code
+as well as from front-ends, and keeps every row of an event in one shape. "No value" has one
+form, a missing key, which both Laravel's `whereNull('properties->note')` and raw SQL's
+`JSON_EXTRACT(...) IS NULL` match.
+
+**`Rule::enum` values are stored as validated.** A case passed by server code is stored as its
+backing value. But an int-backed enum's rule also accepts `"2"` and `true`, and those are stored as
+sent: converting them would mean reading the rule's enum class from a property Laravel keeps
+protected. Pass the case, or an int, from server code and extractors.
+
+The exported JSON Schema is stricter than validation (it rejects `"5"` for an integer), so a
+front-end that validates against it already sends the normalised form. What the server stores
+passes the export, except for the enum values above; a parity test checks this for every
+combination of the exportable rule subset. The export counts `""` towards a list's `min`, which the
+server doesn't, so a front-end should leave empty values out rather than send `""`.
+
+All of this is in `PropertyNormaliser`, called once, from `Schema::validate()`. To store values
+exactly as validated instead, remove that call.
 
 ### Messages
 

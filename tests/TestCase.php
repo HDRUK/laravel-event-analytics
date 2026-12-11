@@ -48,6 +48,18 @@ abstract class TestCase extends Orchestra
     }
 
     /**
+     * Every test starts unpublished, even after the config has been published into the Testbench
+     * skeleton to try the commands locally (see CONTRIBUTING.md). Unset straight after the
+     * skeleton's config files are loaded, before any test publishes its own.
+     */
+    protected function resolveApplicationConfiguration($app): void
+    {
+        parent::resolveApplicationConfiguration($app);
+
+        $app['config']->offsetUnset(self::CONFIG_KEY);
+    }
+
+    /**
      * Sets the project's published config. Pass $app from a #[DefineEnvironment] method, so the
      * config is in place before the provider boots; without it, the running application is used.
      *

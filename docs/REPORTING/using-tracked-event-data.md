@@ -86,7 +86,7 @@ Each event is one row in the product's `activity_log` table:
 | `description` | A fixed label: by default the singular first part, `_`, and the second part (`page_viewed`); a product can set its own per event |
 | `subject_type`, `subject_id` | The record the event is about, such as a dataset, if it has one |
 | `causer_type`, `causer_id` | The signed-in user who caused it, if user tracking is on for the event; otherwise empty |
-| `properties` | The event's properties, as JSON |
+| `properties` | The event's properties, as JSON. Each property is stored in one form for every row of the event: numbers as numbers, true/false as `true` or `false`, never as text such as `"5"` or `"1"`. A property with no value is left out, never stored as empty text such as `""` |
 | `created_at`, `updated_at` | When it happened, in the product's timezone, even if the row was written later |
 | `batch_uuid` | Always empty for these events |
 

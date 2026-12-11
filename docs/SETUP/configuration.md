@@ -24,8 +24,9 @@ The config is validated on first use, **once per process**, not when the applica
 If the config breaks a rule, every use of the package throws an `InvalidConfigException`, in
 every environment and whatever `strict` says. The first failure writes one line to the log, at
 error level, with the same message as the exception: the first problem, how many more there
-are, and a pointer to `php artisan event-analytics:list --validate`, which lists them all.
-Messages name the key and the expected type, never the value, which could be a secret.
+are, and a pointer to `php artisan event-analytics:list --validate`, which lists them all (see
+[commands](commands.md)). Messages name the key and the expected type, never the value, which
+could be a secret.
 
 The rules:
 
@@ -197,6 +198,10 @@ wins over the event's value in the config; with no override, the config's value 
   cache expires.
 - **Your own class**, implementing `Hdruk\EventAnalytics\Contracts\EventSettingsRepository`.
   Make `set()` and `reset()` throw `LogicException` if it is read-only.
+
+`php artisan event-analytics:toggle` sets and clears overrides in a writable repository, and
+`event-analytics:list` shows each event's effective values and where they come from (see
+[commands](commands.md)).
 
 If a driver throws (the database is down, or a Pennant flag is missing), nothing is written: the
 package fails closed and reports the error.

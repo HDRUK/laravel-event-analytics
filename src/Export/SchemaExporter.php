@@ -17,11 +17,11 @@ use Throwable;
 
 /**
  * The exported events: the interaction events that are enabled, which are exactly the events that
- * may be sent over HTTP. The schema route answers with payload().
+ * may be sent over HTTP. The schema route answers with payload(), and the export command prints it.
  */
 final class SchemaExporter
 {
-    /** How the payload is encoded: for its version, and by the schema route. */
+    /** How the payload is encoded: for its version, and by the schema route and the export command. */
     public const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
 
     public function __construct(

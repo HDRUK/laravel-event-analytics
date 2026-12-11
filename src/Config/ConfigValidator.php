@@ -69,25 +69,40 @@ class ConfigValidator
     public function ensureValid(): void
     {
         if (! $this->validated) {
-            $config = config('event-analytics');
-            // Checked here as well as in problems(): an unpublished config keeps its own message
-            // (not the invalid-config summary) and isn't logged, so it must be told apart.
-            $problems = $this->isPublished($config) ? $this->problems($config) : null;
-
-            $summary = $problems === null || $problems === [] ? null : $this->summarise($problems);
-
-            $this->failure = $problems === null ? Message::UNPUBLISHED : $summary;
+            $this->failure = $this->failureMessage(config('event-analytics'));
             $this->validated = true;
 
-            // Logged after the result is kept, so a failing log channel can't undo it.
-            if ($summary !== null) {
-                Log::error($summary);
+            // Logged after the result is kept, so a failing log channel can't undo it. An
+            // unpublished config isn't logged; failureMessage() gives Message::UNPUBLISHED for it
+            // alone (a published config's failure is always a summary).
+            if ($this->failure !== null && $this->failure !== Message::UNPUBLISHED) {
+                Log::error($this->failure);
             }
         }
 
         if ($this->failure !== null) {
             throw new InvalidConfigException($this->failure);
         }
+    }
+
+    /**
+     * Why the config can't be used, as ensureValid() throws it, or null when it is valid: the
+     * unpublished-config message, or a summary of the problems. Checks the config given, every
+     * time, and never logs; the artisan commands print it.
+     *
+     * @return non-empty-string|null
+     */
+    public function failureMessage(mixed $config): ?string
+    {
+        // An unpublished config keeps its own message, not the invalid-config summary.
+        if (! $this->isPublished($config)) {
+            return Message::UNPUBLISHED;
+        }
+
+        // Through problems(), not inspect(), so a subclass that overrides it is used here too.
+        $problems = $this->problems($config);
+
+        return $problems === [] ? null : $this->summarise($problems);
     }
 
     /**
