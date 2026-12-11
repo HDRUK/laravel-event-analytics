@@ -3,11 +3,14 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Middleware;
 
 use Closure;
+use Hdruk\EventAnalytics\Config\ConfigValidator;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Exceptions\UnknownEventException;
 use Hdruk\EventAnalytics\Http\Middleware\TrackEvent;
+use Hdruk\EventAnalytics\Http\Middleware\TrackRegisteredRoutes;
 use Hdruk\EventAnalytics\Tests\Fixtures\Auth\ThrowingUserResolver;
+use Hdruk\EventAnalytics\Tests\Fixtures\Config\ThrowingConfigValidator;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\DatasetsListedSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use stdClass;
@@ -96,6 +100,34 @@ final class TrackingFailuresTest extends MiddlewareTestCase
         $this->getJson(self::URI)->assertOk();
 
         $this->assertReportedOnce(self::MESSAGE.'Skipped(gate_error), caused by '.RuntimeException::class.'.');
+    }
+
+    public function test_an_error_while_validating_for_a_registered_route_is_a_reported_gate_error(): void
+    {
+        $this->publishWithEvent(['strict' => false]);
+        $this->app->instance(ConfigValidator::class, new ThrowingConfigValidator);
+        $this->trackRoutesGlobally();
+        $this->indexRoute(middleware: []);
+
+        $this->getJson(self::URI)->assertOk()->assertExactJson(self::INDEX_BODY);
+
+        $this->assertReportedOnce('Tracking over HTTP ended Skipped(gate_error), caused by '.LogicException::class.'.');
+    }
+
+    public function test_an_error_while_validating_for_a_registered_route_throws_in_strict_mode(): void
+    {
+        $this->publishWithEvent(['strict' => true]);
+        $this->app->instance(ConfigValidator::class, new ThrowingConfigValidator);
+        $this->indexRoute(middleware: []);
+        $request = Request::create(self::URI);
+        $request->setRouteResolver(fn () => Route::getRoutes()->match($request));
+        $response = new JsonResponse(self::INDEX_BODY);
+        $middleware = app(TrackRegisteredRoutes::class);
+
+        $this->assertSame($response, $middleware->handle($request, fn (): Response => $response));
+        $this->expectException(TrackingFailedException::class);
+
+        $middleware->terminate($request, $response);
     }
 
     public function test_the_user_resolver_is_not_called_while_attribution_is_off(): void

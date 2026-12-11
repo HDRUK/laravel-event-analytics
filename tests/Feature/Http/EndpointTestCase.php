@@ -131,7 +131,7 @@ abstract class EndpointTestCase extends TrackingTestCase
     }
 
     /**
-     * Publishes the stub with SUBJECT_EVENT added, as CDS registers its collection-link click: an
+     * Publishes the stub with SUBJECT_EVENT added, a product's collection-link click: an
      * interaction event accepting a dataset subject, with the fixture subjects enum.
      *
      * @param  array<string, mixed>  $changes  dot-notation config changes

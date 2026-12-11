@@ -5,10 +5,12 @@ namespace Hdruk\EventAnalytics\Http\Concerns;
 use Carbon\CarbonImmutable;
 use Closure;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
+use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Hdruk\EventAnalytics\Tracking\TrackingContext;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * What both tracking middleware share. handle() records when the response was served and does
@@ -40,11 +42,12 @@ trait TracksAfterResponse
      *
      * The config is validated only once an event is found. While it is unpublished or invalid,
      * nothing is written, and InvalidConfigException is thrown only in strict mode. Anything
-     * else that goes wrong is handled by the tracker: reported, or thrown in strict mode.
+     * else that goes wrong, including an error while validating, is handled by the tracker:
+     * reported, or thrown in strict mode.
      *
      * @param  Closure(): list<string>  $events  the keys of the events to track
      *
-     * @throws InvalidConfigException in strict mode
+     * @throws InvalidConfigException|TrackingFailedException in strict mode
      */
     private function trackAfterResponse(Request $request, Response $response, Closure $events): void
     {
@@ -56,7 +59,15 @@ trait TracksAfterResponse
         $tracker = app(EventTracker::class);
 
         try {
-            $keys = $events();
+            try {
+                $keys = $events();
+            } catch (InvalidConfigException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $tracker->failedBeforeEvent($e);
+
+                return;
+            }
 
             // One context for every event, so the response body is decoded at most once.
             $context = new TrackingContext($request, $response);

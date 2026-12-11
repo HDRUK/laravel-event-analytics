@@ -17,6 +17,7 @@ use Hdruk\EventAnalytics\Http\Middleware\TrackEvent;
 use Hdruk\EventAnalytics\Registry\EventRegistry;
 use Hdruk\EventAnalytics\Security\DefaultInputSanitiser;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
@@ -95,6 +96,8 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
 
     /**
      * Records Pennant flags found unknown, for PennantTrackingGate. Only when Pennant is installed.
+     * The record is read from the current container, which under Octane is the request's copy of
+     * the application, never the one this provider was built with.
      */
     private function listenForUnknownPennantFlags(): void
     {
@@ -102,7 +105,7 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
             return;
         }
 
-        $this->app->make(Dispatcher::class)->listen(UnknownFeatureResolved::class, fn (UnknownFeatureResolved $event) => $this->app->make(UnknownPennantFlags::class)->recordUnknown($event));
+        $this->app->make(Dispatcher::class)->listen(UnknownFeatureResolved::class, fn (UnknownFeatureResolved $event) => Container::getInstance()->make(UnknownPennantFlags::class)->recordUnknown($event));
     }
 
     /**

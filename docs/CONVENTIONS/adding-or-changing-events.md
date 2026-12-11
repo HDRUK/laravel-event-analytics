@@ -1,5 +1,9 @@
 # Adding or changing events
 
+Every change to an event follows the [required change checklist](#required-change-checklist) at
+the end of this page. Before adding an event, decide whether it belongs in your product or in the
+package's defaults: see [Product or package events](product-or-package-events.md).
+
 ## Naming
 
 An event key is `log_name.event`: two parts of 1 to 64 lowercase letters, digits or `_`, in
@@ -326,7 +330,9 @@ EventAnalytics::custom('downloads', 'metadata_downloaded', $dataset);
 - **Track after the operation succeeds.** A call is recorded as soon as the code reaches it,
   even if the request fails later. Record a failure as its own `server` event.
 - **Track each event in one place**: the endpoint, middleware, a verb or `custom()`. The same
-  action tracked in two places is counted twice.
+  action tracked in two places is counted twice. As a suggestion, keep your product to a few of
+  these approaches: it also makes it easier for maintainers to see which events are tracked
+  where.
 - **The causer** is the signed-in user by default (see
   [The causer](../SETUP/configuration.md#the-causer)), and the time is when the call runs.
 - **Only `track()` takes options** (`causer` and `created_at`), because its main callers, the
@@ -391,3 +397,24 @@ The default schemas aren't `final`, so a subclass can also override `rules()` or
 subclass that overrides `rules()` no longer picks up changes to the parent's rules on upgrade, so
 override the smallest method that does the job. An interaction event's schema must still stay
 within the exportable rule subset.
+
+## Required change checklist
+
+Any addition, change or removal of an event, schema, default or behaviour must:
+
+1. **Have tests written first**: a failure or regression test and the happy path, including a
+   row-format assertion for the affected event (see [Testing](testing.md#testing-a-new-event)).
+2. **Be classified for versioning**: decide whether it is a PATCH, MINOR or MAJOR change before
+   merging (see "Versioning and releases" in `CONTRIBUTING.md`), and hold breaking changes for a
+   MAJOR release.
+3. **Be documented**: the conventions, setup or architecture docs, and `CHANGELOG.md`. If the
+   config stub changed, bump `config_version` and add the "Upgrading: config changes" snippet,
+   because projects must apply it by hand.
+4. **Request an update to the event tracking spreadsheet**, following
+   [Requesting reporting updates](requesting-reporting-updates.md): send the request to the
+   contact named there, with the information it lists.
+5. **Request an update to the reporting impact register** if the change could change what
+   existing reports see, following the same doc. That includes renames, removed keys, a changed
+   write mode, changed switches and changed counts.
+
+The pull request template repeats this checklist.

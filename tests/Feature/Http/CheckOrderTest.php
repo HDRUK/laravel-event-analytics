@@ -119,6 +119,18 @@ final class CheckOrderTest extends EndpointTestCase
     }
 
     #[DataProvider('strictModes')]
+    public function test_a_subject_lookup_error_gets_404_and_is_reported(bool $strict): void
+    {
+        // Stands in for an ID the database rejects for the key column, as PostgreSQL does for
+        // text on an integer key, or for the database being unavailable.
+        $this->withSubjectEvent(['strict' => $strict]);
+        Schema::drop('datasets');
+
+        $this->assertHidden($this->sendWithSubject(self::MISSING_ID));
+        $this->assertReportedOnce('Tracking "'.self::SUBJECT_EVENT.'" ended Failed(invalid_subject), caused by '.QueryException::class.'.');
+    }
+
+    #[DataProvider('strictModes')]
     public function test_a_user_resolver_error_gets_404_and_is_reported_without_a_key(bool $strict): void
     {
         $this->publishWith(['strict' => $strict, 'http.user_resolver' => ThrowingUserResolver::class]);

@@ -31,7 +31,7 @@ Run them before writing the code and check that they fail for the right reason.
   Orchestra Testbench. Tests that need no Laravel application extend PHPUnit's `TestCase`.
 - A helper or data provider used by more than one test class lives on the lowest base class
   they share: `TestCase` (publishing the stub with changes, the database settings driver,
-  `SENTINEL`), `TrackingTestCase` (the tracker, rows, reported failures) or
+  `sandbox()` for an Octane request's copy of the application, `SENTINEL`), `TrackingTestCase` (the tracker, rows, reported failures) or
   `EndpointTestCase` (requests to the endpoint, the ways tracking is off). Base classes are used
   rather than traits, because each helper needs the application the base class boots. A helper
   used by one class stays private to it.
@@ -180,3 +180,19 @@ can't be empty, and adds any tests only it needs. `EmptySchema`, with no rules, 
 
 So a new default schema, or a stub event with a different schema, needs its test file in the
 same change.
+
+## Testing a new event
+
+A new or changed default event needs, written first:
+
+1. **Its schema test**: `tests/Feature/Schemas/<Schema>Test.php`, extending
+   `DefaultSchemaTestCase`, with the payloads its rules must reject (each boundary: the exact
+   maximum length, one more, empty text) and the payloads they must keep.
+2. **Its row**: a case in `DefaultEventsEndToEndTest`'s provider, which sends the event through
+   each entry point that applies to it and asserts every `activity_log` column. This is the
+   row-format assertion the change checklist asks for.
+3. **Its config coverage**: an entry in `ConfigCoverageTest` for any config key the change adds.
+
+In a product, test a product event the same way: assert the stored row (log name, event,
+description, subject, causer and properties) after calling the entry point the product uses,
+and that invalid properties are rejected.

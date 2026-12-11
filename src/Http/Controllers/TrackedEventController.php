@@ -21,6 +21,7 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,7 +79,7 @@ final class TrackedEventController
         ['definition' => $definition, 'subject' => $subject, 'properties' => $properties] = $this->envelope->validate($input, $sendable);
 
         $this->ensureSignedInIfRequired($definition, $user);
-        $record = $this->findSubjectRecord($request, $subject);
+        $record = $this->findSubjectRecord($request, $definition, $subject);
         $this->ensureAbilityAllows($request, $definition, $user, $record);
 
         try {
@@ -193,18 +194,25 @@ final class TrackedEventController
 
     /**
      * The subject's record, looked up by its route key; null when the request names no subject,
-     * and the undefined-route 404 when the record doesn't exist.
+     * and the undefined-route 404 when the record doesn't exist. A query error, such as an ID the
+     * database rejects for the key column's type, is reported without its message, which holds
+     * the ID, and gets the same 404.
      *
      * @param  array{type: TrackableSubject&BackedEnum, id: int|string}|null  $subject
      */
-    private function findSubjectRecord(Request $request, ?array $subject): ?Model
+    private function findSubjectRecord(Request $request, EventDefinition $definition, ?array $subject): ?Model
     {
         if ($subject === null) {
             return null;
         }
 
         $model = $subject['type']->modelClass();
-        $record = (new $model)->resolveRouteBinding($subject['id']);
+
+        try {
+            $record = (new $model)->resolveRouteBinding($subject['id']);
+        } catch (QueryException $e) {
+            UndefinedRoute::afterFailure($request, new TrackingFailedException($definition->key, TrackReason::InvalidSubject->status(), TrackReason::InvalidSubject, $e::class));
+        }
 
         return $record instanceof Model ? $record : UndefinedRoute::abort($request);
     }

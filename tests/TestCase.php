@@ -10,9 +10,12 @@ use Hdruk\EventAnalytics\Tests\Fixtures\Http\DisabledMidRequestSettings;
 use Hdruk\EventAnalytics\Tests\Fixtures\Http\SwitchedOffMidRequestGate;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\ConfigurableSchema;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\DatasetsListedSchema;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Application as FoundationApplication;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Pennant\PennantServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -88,8 +91,24 @@ abstract class TestCase extends Orchestra
         DisabledMidRequestSettings::$lookups = 0;
         ModelClassCalls::$count = 0;
         SwitchedOffMidRequestGate::$checks = 0;
+        Container::setInstance($this->app);
+        Facade::setFacadeApplication($this->app);
 
         parent::tearDown();
+    }
+
+    /**
+     * A copy of the application made the current container, as Octane does for each request.
+     */
+    protected function sandbox(): FoundationApplication
+    {
+        $sandbox = clone $this->app;
+        Container::setInstance($sandbox);
+        Facade::setFacadeApplication($sandbox);
+        $sandbox->instance('app', $sandbox);
+        $sandbox->instance(Container::class, $sandbox);
+
+        return $sandbox;
     }
 
     /**

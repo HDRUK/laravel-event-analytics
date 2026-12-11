@@ -34,8 +34,8 @@ final class ReferralLinkSchemaTest extends DefaultSchemaTestCase
 
     public static function validPayloads(): iterable
     {
-        yield 'to the Gateway' => [self::referral()];
-        yield 'to the CDS' => [self::referral(['destination' => 'cds'])];
+        yield 'to gateway' => [self::referral()];
+        yield 'to cds' => [self::referral(['destination' => 'cds'])];
     }
 
     public function test_it_exports_the_package_destinations(): void

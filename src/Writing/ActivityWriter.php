@@ -60,6 +60,12 @@ final class ActivityWriter
                     throw new RuntimeException('The activitylog activity model must be an Eloquent model.');
                 }
 
+                // Checked before the insert: a row written and then failed would be written again
+                // by each retry of a queued write.
+                if (! $activity->getIncrementing() || $activity->getKeyType() !== 'int') {
+                    throw new RuntimeException('The activitylog activity model must have auto-incrementing integer keys.');
+                }
+
                 // Stored in the app's timezone, as the host's other timestamps are.
                 $createdAt = $event->createdAt->setTimezone(config('app.timezone'));
 

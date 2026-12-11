@@ -2,8 +2,10 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature\Schemas;
 
+use Hdruk\EventAnalytics\Rules\HardenedRule;
 use Hdruk\EventAnalytics\Schemas\Schema;
 use Hdruk\EventAnalytics\Tests\TestCase;
+use Illuminate\Validation\Rules\Enum;
 use ReflectionClass;
 
 /**
@@ -44,6 +46,20 @@ final class DefaultSchemaCoverageTest extends TestCase
         );
     }
 
+    public function test_every_property_of_a_package_schema_uses_a_hardened_rule_or_an_enum(): void
+    {
+        $unguarded = [];
+        foreach (self::packageSchemas() as $schema) {
+            foreach ((new $schema)->rules() as $property => $rules) {
+                if (! self::isGuarded((array) $rules)) {
+                    $unguarded[] = "$schema: $property";
+                }
+            }
+        }
+
+        $this->assertSame([], $unguarded);
+    }
+
     // ── Happy path ───────────────────────────────────────────────────────────
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -64,6 +80,23 @@ final class DefaultSchemaCoverageTest extends TestCase
         }
 
         return $schemas;
+    }
+
+    /**
+     * Whether a property's rules hold a hardened rule class or an enum allow-list, or make it a
+     * list whose items are checked under their own `.*` key.
+     *
+     * @param  array<array-key, mixed>  $rules
+     */
+    private static function isGuarded(array $rules): bool
+    {
+        foreach ($rules as $rule) {
+            if ($rule instanceof HardenedRule || $rule instanceof Enum || $rule === 'list') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function coveringTestOf(string $schema): string

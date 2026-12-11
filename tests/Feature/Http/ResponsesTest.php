@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Successful requests: the response for each write mode, and the row stored for a product event
- * with a subject (CDS's collection-link click). Each default event's row is checked end to end in
+ * with a subject (a collection-link click). Each default event's row is checked end to end in
  * DefaultEventsEndToEndTest.
  */
 final class ResponsesTest extends EndpointTestCase
@@ -50,7 +50,7 @@ final class ResponsesTest extends EndpointTestCase
         $this->assertSame(self::PROPERTIES, json_decode($this->row()->properties, true));
     }
 
-    public function test_cds_collection_link_click_is_stored_as_cds_stores_it(): void
+    public function test_a_collection_link_click_with_a_subject_and_causer_is_stored_column_by_column(): void
     {
         $this->withSubjectEvent();
         $user = User::create();

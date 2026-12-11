@@ -12,7 +12,7 @@ Any addition, change or removal of an event, schema, default or behaviour must:
 
 - [ ] **Have tests written first**: a failure or regression test and the happy path, including a row-format assertion for the affected event.
 - [ ] **Be classified for versioning**: PATCH, MINOR or MAJOR, decided before merging; breaking changes are held for a MAJOR release.
-- [ ] **Be documented**: the conventions or setup docs, `CHANGELOG.md`, and `docs/ARCHITECTURE/decisions.md` if a decision changes. If the config stub changed, `config_version` is bumped and the "Upgrading: config changes" snippet is added, because projects apply it by hand.
+- [ ] **Be documented**: the conventions, setup or architecture docs, and `CHANGELOG.md`. If the config stub changed, `config_version` is bumped and the "Upgrading: config changes" snippet is added, because projects apply it by hand.
 - [ ] **Request an update to the event tracking spreadsheet**, following `docs/CONVENTIONS/requesting-reporting-updates.md`.
 - [ ] **Request an update to the reporting impact register** if this could change what existing reports see (renames, removed keys, a changed write mode, changed toggles, changed counts), following the same doc.
 
