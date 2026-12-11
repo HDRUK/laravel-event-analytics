@@ -15,7 +15,7 @@ The package is installed from its GitHub repository, not Packagist. Add the repo
 "repositories": [
     {
         "type": "vcs",
-        "url": "[TODO: repository URL]"
+        "url": "https://github.com/HDRUK/laravel-event-analytics"
     }
 ]
 ```

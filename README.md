@@ -38,7 +38,7 @@ The shortest path from nothing to a stored row, in a Laravel app. The full set-u
 
    ```json
    "repositories": [
-       { "type": "vcs", "url": "[TODO: repository URL]" }
+       { "type": "vcs", "url": "https://github.com/HDRUK/laravel-event-analytics" }
    ]
    ```
 
@@ -176,4 +176,4 @@ The project:
 
 ## Licence
 
-[TODO: fill in license information]. See [LICENSE](LICENSE).
+Released under the MIT License. See [LICENSE](LICENSE).
