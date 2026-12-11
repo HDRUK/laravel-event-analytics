@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics;
 
 use Hdruk\EventAnalytics\Config\ConfigValidator;
+use Hdruk\EventAnalytics\Registry\EventRegistry;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Support\ServiceProvider;
 
@@ -16,6 +17,9 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
 
         // One validator per process: it validates the config on first use and keeps the result.
         $this->app->singletonIf(ConfigValidator::class);
+
+        // One registry per process: it builds the events from the config on first use.
+        $this->app->singleton(EventRegistry::class);
     }
 
     public function boot(): void

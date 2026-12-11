@@ -14,10 +14,13 @@ use Hdruk\EventAnalytics\Enums\Channel;
 use Hdruk\EventAnalytics\Enums\WriteMode;
 use Hdruk\EventAnalytics\Exceptions\InvalidConfigException;
 use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
+use Hdruk\EventAnalytics\Registry\EventDefinition;
 use Hdruk\EventAnalytics\Schemas\Schema;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Laravel\Pennant\Feature;
 use ReflectionEnum;
+use Throwable;
 
 /**
  * Validates the project's published config.
@@ -39,12 +42,35 @@ class ConfigValidator
      */
     public const CONFIG_VERSION = 1;
 
+    /**
+     * Every pattern a config value or event key must match, by name. Each ends in `$/D`: without
+     * the D, `$` also matches before a final newline, so "api\n" would pass.
+     */
+    private const PATTERNS = [
+        // EventDefinition::KEY_FORMAT. Defined on EventDefinition, which checks its own key with it.
+        'event_key' => EventDefinition::KEY_PATTERN,
+        // Letters, digits, _, - and /; may be empty (the route is then served from the root).
+        'route_prefix' => '/^[A-Za-z0-9_\/-]*$/D',
+        // Letters, digits, _, - and /; not empty.
+        'route_path' => '/^[A-Za-z0-9_\/-]+$/D',
+        // Letters, digits, _, - and .; not empty.
+        'route_name' => '/^[A-Za-z0-9_.-]+$/D',
+    ];
+
     /** @var Closure(): bool */
     private readonly Closure $pennantInstalled;
 
     private bool $validated = false;
 
     private ?string $failure = null;
+
+    /**
+     * brokenCases() results by enum name, kept for one inspect() so each case's modelClass(),
+     * which is project code, runs once per validation.
+     *
+     * @var array<string, list<TrackableSubject&BackedEnum>|null>
+     */
+    private array $brokenCases = [];
 
     /**
      * @param  int  $currentVersion  the package's config version; tests set it to build a mismatch
@@ -146,10 +172,11 @@ class ConfigValidator
     private function inspect(array $config, array $rules, bool $withEvents = true): array
     {
         $problems = $notices = [];
+        $this->brokenCases = [];
         $this->walk($rules, $config, '', $problems, $notices);
 
         if ($withEvents && is_array($config['events'] ?? null)) {
-            $eventRules = $this->eventRules();
+            $eventRules = $this->eventRules($config['subjects'] ?? null);
 
             foreach ($config['events'] as $key => $entry) {
                 $this->inspectEvent((string) $key, $entry, $eventRules, $problems, $notices);
@@ -181,17 +208,25 @@ class ConfigValidator
             if (is_array($rule)) {
                 if (! is_array($values[$key])) {
                     $problems[] = Message::format(Message::PROBLEM, ['key' => $path, 'expected' => Message::ARRAY]);
-                } else {
-                    $this->walk($rule, $values[$key], "$path.", $problems, $notices);
+
+                    continue;
                 }
+
+                $this->walk($rule, $values[$key], "$path.", $problems, $notices);
 
                 continue;
             }
 
-            /** @var Closure(mixed): ?string $rule */
+            // A rule returns what the value must be, or null when it's valid. A rule that can find
+            // several problems in one value (the subjects enum's cases) returns a list.
+            /** @var Closure(mixed): (string|list<string>|null) $rule */
             $expected = $rule($values[$key]);
-            if ($expected !== null) {
-                $problems[] = Message::format(Message::PROBLEM, ['key' => $path, 'expected' => $expected]);
+            if ($expected === null) {
+                continue;
+            }
+
+            foreach (is_array($expected) ? $expected : [$expected] as $each) {
+                $problems[] = Message::format(Message::PROBLEM, ['key' => $path, 'expected' => $each]);
             }
         }
 
@@ -207,6 +242,10 @@ class ConfigValidator
      */
     private function inspectEvent(string $key, mixed $entry, array $rules, array &$problems, array &$notices): void
     {
+        if (! $this->matches('event_key', $key)) {
+            $problems[] = Message::format(Message::EVENT_KEY_FORMAT, ['event' => $key]);
+        }
+
         if (! is_array($entry)) {
             $problems[] = Message::format(Message::EVENT_NOT_ARRAY, ['event' => $key]);
 
@@ -223,9 +262,11 @@ class ConfigValidator
             }
 
             $expected = $rule($entry[$field]);
-            if ($expected !== null) {
-                $problems[] = Message::format(Message::EVENT_PROBLEM, ['event' => $key, 'field' => $field, 'expected' => $expected]);
+            if ($expected === null) {
+                continue;
             }
+
+            $problems[] = Message::format(Message::EVENT_PROBLEM, ['event' => $key, 'field' => $field, 'expected' => $expected]);
         }
 
         foreach (array_diff_key($entry, $rules) as $field => $value) {
@@ -282,9 +323,9 @@ class ConfigValidator
     {
         $routeKeys = [
             'enabled' => $this->boolean(),
-            'prefix' => $this->pattern('/^[A-Za-z0-9_\/-]*$/', Message::ROUTE_PREFIX),
-            'path' => $this->pattern('/^[A-Za-z0-9_\/-]+$/', Message::ROUTE_PATH),
-            'name' => $this->pattern('/^[A-Za-z0-9_.-]+$/', Message::ROUTE_NAME),
+            'prefix' => $this->pattern('route_prefix', Message::ROUTE_PREFIX),
+            'path' => $this->pattern('route_path', Message::ROUTE_PATH),
+            'name' => $this->pattern('route_name', Message::ROUTE_NAME),
             'middleware' => $this->stringList(),
         ];
 
@@ -334,9 +375,10 @@ class ConfigValidator
      * The rule for every per-event key. Only `schema` is required. See rules() for why these are
      * closures rather than Laravel validation rules.
      *
+     * @param  mixed  $subjects  the config's `subjects` setting, which `subject_types` entries must be cases of
      * @return array<string, Closure(mixed): ?string>
      */
-    private function eventRules(): array
+    private function eventRules(mixed $subjects): array
     {
         return [
             'schema' => fn (mixed $v): ?string => is_string($v) && is_subclass_of($v, Schema::class)
@@ -344,7 +386,7 @@ class ConfigValidator
                 : Message::format(Message::SUBCLASS, ['class' => Schema::class]),
             'channel' => $this->enumCase(Channel::class),
             'description' => $this->string(nullable: true),
-            'subject_types' => $this->array(),
+            'subject_types' => $this->subjectTypes($subjects),
             'requires_auth' => $this->boolean(),
             'ability' => $this->string(nullable: true),
             'enabled' => $this->boolean(),
@@ -383,10 +425,23 @@ class ConfigValidator
             : ($nullable ? Message::NULLABLE_STRING : Message::STRING);
     }
 
-    /** @return Closure(mixed): ?string */
-    private function pattern(string $regex, string $expected): Closure
+    /**
+     * @param  key-of<self::PATTERNS>  $name
+     * @return Closure(mixed): ?string
+     */
+    private function pattern(string $name, string $expected): Closure
     {
-        return fn (mixed $v): ?string => is_string($v) && preg_match($regex, $v) === 1 ? null : $expected;
+        return fn (mixed $v): ?string => $this->matches($name, $v) ? null : $expected;
+    }
+
+    /**
+     * Whether a value is a string matching the named pattern in PATTERNS.
+     *
+     * @param  key-of<self::PATTERNS>  $name
+     */
+    private function matches(string $name, mixed $value): bool
+    {
+        return is_string($value) && preg_match(self::PATTERNS[$name], $value) === 1;
     }
 
     /** @return Closure(mixed): ?string */
@@ -445,16 +500,128 @@ class ConfigValidator
         };
     }
 
-    /** @return Closure(mixed): ?string */
+    /**
+     * The `subjects` rule: null, or a string-backed enum implementing TrackableSubject whose every
+     * case names an existing Eloquent model. Every case is checked, not only the ones events list,
+     * so a broken case is found before an event starts using it.
+     *
+     * @return Closure(mixed): (string|list<string>|null)
+     */
     private function subjectsEnum(): Closure
     {
-        return fn (mixed $v): ?string => $v === null
-            || (is_string($v)
-                && enum_exists($v)
-                && is_subclass_of($v, BackedEnum::class)
-                && (string) (new ReflectionEnum($v))->getBackingType() === 'string'
-                && is_subclass_of($v, TrackableSubject::class))
-            ? null
-            : Message::format(Message::SUBJECTS_ENUM, ['interface' => TrackableSubject::class]);
+        return function (mixed $v): string|array|null {
+            if ($v === null) {
+                return null;
+            }
+
+            $broken = $this->brokenCases($v);
+
+            if ($broken === null) {
+                return Message::format(Message::SUBJECTS_ENUM, ['interface' => TrackableSubject::class]);
+            }
+
+            return $broken === [] ? null : array_map(
+                fn (BackedEnum $case): string => Message::format(Message::SUBJECT_CASE, ['case' => $this->caseName($case)]),
+                $broken,
+            );
+        };
+    }
+
+    /**
+     * The `subject_types` rule. Its entries must be cases of the `subjects` enum, so there must be
+     * none while `subjects` is null. When `subjects` is invalid, that is the problem reported, and
+     * the entries are only checked to be an array. An entry that is a broken case (see
+     * subjectsEnum()) is a problem here too, naming the case, so the events it affects are named.
+     *
+     * @return Closure(mixed): ?string
+     */
+    private function subjectTypes(mixed $subjects): Closure
+    {
+        if ($subjects === null) {
+            return fn (mixed $v): ?string => $v === [] ? null : Message::SUBJECT_TYPES_WITHOUT_SUBJECTS;
+        }
+
+        $broken = is_string($subjects) ? $this->brokenCases($subjects) : null;
+
+        if (! is_string($subjects) || $broken === null) {
+            return $this->array();
+        }
+
+        // Built once for all events.
+        $expected = Message::format(Message::SUBJECT_TYPES, ['enum' => class_basename($subjects)]);
+
+        return function (mixed $v) use ($subjects, $broken, $expected): ?string {
+            if (! is_array($v)) {
+                return $expected;
+            }
+
+            foreach ($v as $item) {
+                if (! $item instanceof $subjects) {
+                    return $expected;
+                }
+            }
+
+            $listed = array_filter($broken, fn (TrackableSubject $case): bool => in_array($case, $v, true));
+
+            return $listed === [] ? null : Message::format(Message::SUBJECT_TYPES_BROKEN_CASES, [
+                'cases' => implode(', ', array_map(fn (BackedEnum $case): string => $this->caseName($case), $listed)),
+            ]);
+        };
+    }
+
+    /**
+     * The cases of a `subjects` enum whose modelClass() doesn't name an existing Eloquent model, or
+     * null when the value isn't a valid subjects enum. Worked out once per inspect().
+     *
+     * @return list<TrackableSubject&BackedEnum>|null
+     */
+    private function brokenCases(mixed $subjects): ?array
+    {
+        if (! is_string($subjects)) {
+            return null;
+        }
+
+        if (array_key_exists($subjects, $this->brokenCases)) {
+            return $this->brokenCases[$subjects];
+        }
+
+        return $this->brokenCases[$subjects] = $this->isSubjectsEnum($subjects)
+            ? array_values(array_filter($subjects::cases(), fn (TrackableSubject $case): bool => ! $this->namesAModel($case)))
+            : null;
+    }
+
+    /**
+     * Cheapest and most telling checks first; the reflection check, the only costly one, last.
+     * There is no enum_exists() check: only an enum can implement BackedEnum, so the BackedEnum
+     * check already proves the value is an enum.
+     *
+     * @phpstan-assert-if-true class-string<TrackableSubject&BackedEnum> $value
+     */
+    private function isSubjectsEnum(string $value): bool
+    {
+        return is_subclass_of($value, TrackableSubject::class)
+            && is_subclass_of($value, BackedEnum::class)
+            && (string) (new ReflectionEnum($value))->getBackingType() === 'string';
+    }
+
+    /** A case as `Enum::Case`, for messages. */
+    private function caseName(BackedEnum $case): string
+    {
+        return class_basename($case).'::'.$case->name;
+    }
+
+    /**
+     * Whether a subjects case's modelClass() returns an existing Eloquent model class. A case
+     * whose modelClass() throws doesn't.
+     */
+    private function namesAModel(TrackableSubject $case): bool
+    {
+        try {
+            $class = $case->modelClass();
+        } catch (Throwable) {
+            return false;
+        }
+
+        return class_exists($class) && is_subclass_of($class, Model::class);
     }
 }

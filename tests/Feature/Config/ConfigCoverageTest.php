@@ -2,9 +2,14 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature\Config;
 
+use Hdruk\EventAnalytics\Registry\EventDefinition;
+use Hdruk\EventAnalytics\Tests\Feature\Registry\EventRegistryTest;
 use Hdruk\EventAnalytics\Tests\Feature\RouteRegistrationTest;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use ReflectionClass;
+use ReflectionProperty;
 
 /**
  * Every configurable key needs a test proving that changing it changes behaviour. This test fails
@@ -29,6 +34,7 @@ final class ConfigCoverageTest extends TestCase
     public static function coverage(): array
     {
         $routes = RouteRegistrationTest::class;
+        $registry = EventRegistryTest::class;
 
         return [
             'config_version' => [
@@ -76,9 +82,12 @@ final class ConfigCoverageTest extends TestCase
             'http.routes.schemas.middleware' => self::PENDING,
             'http.routes.schemas.token' => self::PENDING,
             'subjects' => self::PENDING,
-            'events' => self::PENDING,
+            'events' => [
+                "$registry::test_events_load_from_the_published_config_only_in_config_order",
+                "$registry::test_an_event_deleted_from_the_published_config_is_not_registered",
+            ],
             'events.*.schema' => self::PENDING,
-            'events.*.channel' => self::PENDING,
+            'events.*.channel' => ["$registry::test_for_channel_returns_only_that_channels_events_keyed_by_event_key"],
             'events.*.description' => self::PENDING,
             'events.*.subject_types' => self::PENDING,
             'events.*.requires_auth' => self::PENDING,
@@ -86,7 +95,7 @@ final class ConfigCoverageTest extends TestCase
             'events.*.enabled' => self::PENDING,
             'events.*.track_causer' => self::PENDING,
             'events.*.write_mode' => self::PENDING,
-            'events.*.routes' => self::PENDING,
+            'events.*.routes' => ["$registry::test_for_route_name_matches_exact_names_and_wildcards_in_registry_order"],
             'events.*.max_properties_bytes' => self::PENDING,
         ];
     }
@@ -135,9 +144,16 @@ final class ConfigCoverageTest extends TestCase
         );
     }
 
+    public function test_the_stubs_per_event_keys_match_the_configurable_event_definition_fields(): void
+    {
+        // A field added to EventDefinition must also be documented in the stub's reference entry,
+        // and so get a coverage entry above.
+        $this->assertSame(self::perEventKeys(), self::definitionKeys());
+    }
+
     /**
      * Every key in the stub (the default event entries under `events` are data, not settings),
-     * plus every per-event key as `events.*.<field>`.
+     * plus every per-event key, from the stub and from EventDefinition, as `events.*.<field>`.
      *
      * @return list<string>
      */
@@ -146,7 +162,7 @@ final class ConfigCoverageTest extends TestCase
         $keys = self::flatten(Arr::except(self::stub(), 'events'));
         $keys[] = 'events';
 
-        foreach (self::perEventKeys() as $field) {
+        foreach (array_unique([...self::perEventKeys(), ...self::definitionKeys()]) as $field) {
             $keys[] = "events.*.$field";
         }
 
@@ -165,12 +181,28 @@ final class ConfigCoverageTest extends TestCase
             // A section is an associative array; a list (e.g. `middleware`) is a single value.
             if (is_array($value) && ! array_is_list($value)) {
                 array_push($keys, ...self::flatten($value, "$prefix$key."));
-            } else {
-                $keys[] = $prefix.$key;
+
+                continue;
             }
+
+            $keys[] = $prefix.$key;
         }
 
         return $keys;
+    }
+
+    /**
+     * EventDefinition's configurable fields, as config keys: every public property except the
+     * ones taken from the event key.
+     *
+     * @return list<string>
+     */
+    private static function definitionKeys(): array
+    {
+        $properties = (new ReflectionClass(EventDefinition::class))->getProperties(ReflectionProperty::IS_PUBLIC);
+        $fields = array_map(fn (ReflectionProperty $property): string => Str::snake($property->getName()), $properties);
+
+        return array_values(array_diff($fields, ['key', 'log_name', 'event']));
     }
 
     /**

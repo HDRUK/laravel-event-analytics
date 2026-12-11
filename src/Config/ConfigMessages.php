@@ -2,6 +2,8 @@
 
 namespace Hdruk\EventAnalytics\Config;
 
+use Hdruk\EventAnalytics\Registry\EventDefinition;
+
 /**
  * Every message the config validator produces, in one place.
  *
@@ -31,6 +33,8 @@ final class ConfigMessages
     public const EVENT_NOT_ARRAY = 'event ":event" must be an array.';
 
     public const EVENT_SCHEMA_REQUIRED = 'event ":event": schema is required.';
+
+    public const EVENT_KEY_FORMAT = 'event ":event": the key must be '.EventDefinition::KEY_FORMAT.'.';
 
     // ── What a value must be (the :expected part of a problem) ───────────────
 
@@ -69,6 +73,14 @@ final class ConfigMessages
     public const SUBCLASS = 'must name a subclass of :class.';
 
     public const SUBJECTS_ENUM = 'must be null or name a string-backed enum implementing :interface.';
+
+    public const SUBJECT_CASE = 'case :case must return an existing Eloquent model class from modelClass().';
+
+    public const SUBJECT_TYPES = 'must be an array of :enum cases.';
+
+    public const SUBJECT_TYPES_BROKEN_CASES = 'lists :cases, whose modelClass() must return an existing Eloquent model class.';
+
+    public const SUBJECT_TYPES_WITHOUT_SUBJECTS = 'must be empty while subjects is null.';
 
     public const PENNANT_MISSING = 'needs laravel/pennant, which is not installed.';
 

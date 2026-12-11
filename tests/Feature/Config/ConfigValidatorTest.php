@@ -15,6 +15,7 @@ use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
 use Hdruk\EventAnalytics\Schemas\EmptySchema;
 use Hdruk\EventAnalytics\Schemas\Schema;
 use Hdruk\EventAnalytics\Settings\ConfigEventSettingsRepository;
+use Hdruk\EventAnalytics\Tests\Fixtures\Config\ClassSubject;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\CustomPennantGate;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\CustomSanitiser;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\CustomSettingsRepository;
@@ -23,8 +24,8 @@ use Hdruk\EventAnalytics\Tests\Fixtures\Config\CustomUserResolver;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\IntSubject;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\NotAContract;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\PureSubject;
-use Hdruk\EventAnalytics\Tests\Fixtures\Config\StringSubject;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\SubjectWithoutContract;
+use Hdruk\EventAnalytics\Tests\Fixtures\TrackingSubject;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -68,7 +69,7 @@ final class ConfigValidatorTest extends TestCase
             'http.max_body_bytes' => [[0, '8192'], $int1],
             'http.max_json_depth' => [[0, 8.0], $int1],
             'http.sanitiser' => [[self::SENTINEL, NotAContract::class], 'must be null or name a class implementing '.SanitisesInput::class.'.'],
-            'subjects' => [[self::SENTINEL, NotAContract::class, IntSubject::class, PureSubject::class, SubjectWithoutContract::class, ''], 'must be null or name a string-backed enum implementing '.TrackableSubject::class.'.'],
+            'subjects' => [[self::SENTINEL, NotAContract::class, ClassSubject::class, IntSubject::class, PureSubject::class, SubjectWithoutContract::class, ''], 'must be null or name a string-backed enum implementing '.TrackableSubject::class.'.'],
             'events' => [[self::SENTINEL, null], 'must be an array.'],
         ];
 
@@ -76,9 +77,9 @@ final class ConfigValidatorTest extends TestCase
             $key = "http.routes.$route";
             $cases += [
                 "$key.enabled" => [[1, 'true', null], $bool],
-                "$key.prefix" => [['api public', 'api.public', '<x>', null, 5], 'must be a string of letters, digits, _, - and / only (it may be empty).'],
-                "$key.path" => [['', 'tracked events', 'a.b', null], 'must be a non-empty string of letters, digits, _, - and / only.'],
-                "$key.name" => [['', 'a b', 'a/b', null], 'must be a non-empty string of letters, digits, _, - and . only.'],
+                "$key.prefix" => [['api public', 'api.public', '<x>', "api\n", null, 5], 'must be a string of letters, digits, _, - and / only (it may be empty).'],
+                "$key.path" => [['', 'tracked events', 'a.b', "tracked_events\n", null], 'must be a non-empty string of letters, digits, _, - and / only.'],
+                "$key.name" => [['', 'a b', 'a/b', "a.b\n", null], 'must be a non-empty string of letters, digits, _, - and . only.'],
                 "$key.middleware" => [['api', [''], [5], null], 'must be an array of non-empty strings.'],
             ];
         }
@@ -112,7 +113,9 @@ final class ConfigValidatorTest extends TestCase
             'schema' => [[self::SENTINEL, NotAContract::class, Schema::class, null], 'must name a subclass of '.Schema::class.'.'],
             'channel' => [[self::STRING_CHANNEL, null, WriteMode::Sync], 'must be a Channel case.'],
             'description' => [['', 5], $nullableNes],
-            'subject_types' => [['dataset', null], 'must be an array.'],
+            // The stub's subjects is null, so subject_types must be empty; the checks against a
+            // subjects enum are in RegistryValidationTest.
+            'subject_types' => [['dataset', null, [TrackingSubject::Dataset]], 'must be empty while subjects is null.'],
             'requires_auth' => [[1, 'false', null], $bool],
             'ability' => [['', 5], $nullableNes],
             'enabled' => [[0, 'true', null], $bool],
@@ -219,7 +222,10 @@ final class ConfigValidatorTest extends TestCase
 
         $validator = $this->validator();
 
-        $this->assertSame(['event ":event.:field": enabled must be true or false.'], $validator->problems($config));
+        $this->assertSame([
+            'event ":event.:field": the key must be log_name.event, each part 1 to 64 lowercase letters, digits or _.',
+            'event ":event.:field": enabled must be true or false.',
+        ], $validator->problems($config));
         $this->assertSame([
             'Unknown key global.:expected: it is ignored.',
             'event ":event.:field": unknown key :key: it is ignored.',
@@ -426,7 +432,7 @@ final class ConfigValidatorTest extends TestCase
             'http.routes.tracked_events.name' => ['analytics.tracked_events.store', 'a_b-c'],
             'http.routes.tracked_events.middleware' => [[], ['api', 'auth:sanctum', 'throttle:60,1']],
             'http.routes.schemas.token' => [null, '', 'any string, even with spaces'],
-            'subjects' => [null, StringSubject::class],
+            'subjects' => [null, TrackingSubject::class],
             'events' => [[]],
         ];
 
