@@ -100,7 +100,9 @@ never whether it is or what it holds.
   ID, and the time of the call. A subject deleted before the job runs is still written, and
   the row's `created_at` is when the call was made, however long the job waited.
 - **The job tries three times**, waiting 5 seconds before the second attempt and 30 before the
-  third. A retry follows only a failed insert, so a duplicate row is unlikely but possible.
+  third. A retry follows only a failed insert, so a duplicate row is unlikely but possible. On
+  Laravel's `sync` queue connection, often used locally and in tests, the job runs inside the
+  call and can't be retried, so its first failure is reported at once.
 - **Database transactions:** a `sync` row written inside a transaction that is rolled back is
   removed with it. A `defer` row is written after the response, outside the transaction, so it
   stays. A `queue` job stays dispatched, unless your queue stores jobs in the same database
@@ -228,7 +230,7 @@ an Eloquent model. The resolver isn't called when attribution is off for the eve
 | The gate, settings repository or user resolver throws | `Skipped(gate_error)` | reported; nothing written | throws `TrackingFailedException` |
 | The row can't be written (`sync`), or the job can't be dispatched (`queue`) | `Failed(write_error)` | reported | throws `TrackingFailedException` |
 | A deferred write fails | — (the call returned `Deferred`) | reported | reported: the response has gone, so there is no caller to throw to |
-| A queued job's write fails | — (the call returned `Queued`) | retried; only the third failure is reported, once, and the job then fails with that same exception | the same |
+| A queued job's write fails | — (the call returned `Queued`) | retried; only the third failure is reported, once, and the job then fails with that same exception (on the `sync` connection, the first, as it can't be retried) | the same |
 | Any of the errors above, over HTTP | — | see [the HTTP endpoint](#the-http-endpoint) | the same: a 422 for bad input; a 404 for an invalid config, a driver error or a write error |
 
 Strict mode is `strict` in the config; `null` means on in the `local` and `testing`

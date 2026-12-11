@@ -77,7 +77,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   `WriteTrackedEvent` job on `queue.connection` and `queue.name` and returns `Queued`. Both write
   the row exactly as validated during the call, with the call's time.
 - `WriteTrackedEvent` tries three times, 5 then 30 seconds apart, and reports only its last
-  failure, once, with no values. A failed deferred write is reported, even in strict mode.
+  failure, once, with no values. On the `sync` queue connection, where it can't be retried, its
+  first failure is reported. A failed deferred write is reported, even in strict mode.
 - `EventTracker` resolves the gate, settings repository, user resolver and request from the
   current container on every call, so it stays correct under Octane.
 - The `EventAnalytics` facade's methods are annotated with `EventTracker`'s signatures, so IDEs

@@ -113,6 +113,16 @@ key's `.` can't be part of a dot-notation path.
   and isn't mocked.
 - **Values in errors.** Tests of a failure pass a sentinel value and assert that it appears in no
   result, message or report.
+- **Integration tests** in `tests/Feature/Integration` go through the real HTTP kernel, from a
+  host route or the endpoint to the stored row. `FailingWriterTest` drops `activity_log` and
+  checks that, for every entry point and write mode, with strict mode off as in production, the
+  host's response is the one it gives with a working writer (apart from the endpoint's
+  documented `404` for a `sync` write) and the failure is reported once. A new entry point or
+  write mode is added to its provider. `DefaultEventsEndToEndTest` sends each default event
+  through each entry point that applies to it as shipped: the service for all of them, and the
+  endpoint for the interaction events. The middleware apply to none of the defaults, whose
+  schemas don't read requests, so they are tested end to end with a fixture event that does. A
+  new default event is added to its provider.
 - **Octane.** `OctaneSandboxTest` builds the tracker, then makes a copy of the application the
   current container, as Octane does for each request, and checks that the copy's bindings are
   used. A long-lived class that resolves per-request objects gets a test like it.
