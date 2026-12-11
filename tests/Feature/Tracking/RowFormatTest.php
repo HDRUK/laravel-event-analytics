@@ -3,13 +3,10 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Tracking;
 
 use Carbon\CarbonImmutable;
-use Hdruk\EventAnalytics\Tests\Fixtures\Dataset;
-use Hdruk\EventAnalytics\Tests\Fixtures\Enquiry;
 use Hdruk\EventAnalytics\Tests\Fixtures\TappingDataset;
 use Hdruk\EventAnalytics\Tests\Fixtures\TrackingSubject;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
 use Hdruk\EventAnalytics\Tests\Fixtures\UuidDataset;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -17,15 +14,13 @@ use Illuminate\Support\Facades\Schema;
 use Spatie\Activitylog\Facades\LogBatch;
 
 /**
- * Every activity_log column, for each default event: the row format reports depend on. A change
- * here changes what reports see.
+ * How a row is written into activity_log, the format reports depend on: what Spatie would add or
+ * change, and the columns options set. Each default event's full row is checked end to end in
+ * DefaultEventsEndToEndTest.
  */
 final class RowFormatTest extends TrackingTestCase
 {
     private const NOW = '2026-06-01 12:00:00';
-
-    /** The default events the stub ships disabled, switched on for these tests. */
-    private const DISABLED_BY_DEFAULT = ['clicks.clicked_internal_link', 'forms.submitted', 'searches.filtered'];
 
     protected function setUp(): void
     {
@@ -88,79 +83,6 @@ final class RowFormatTest extends TrackingTestCase
 
     // ── Happy path ───────────────────────────────────────────────────────────
 
-    public function test_pages_viewed(): void
-    {
-        $this->publishDefaults();
-        $user = $this->signIn();
-
-        $this->tracker()->track('pages.viewed', ['path' => '/datasets']);
-
-        $this->assertRow('pages', 'viewed', 'page_viewed', null, $user, ['path' => '/datasets']);
-    }
-
-    public function test_clicks_clicked_referral_link(): void
-    {
-        $this->publishDefaults();
-        $user = $this->signIn();
-        $properties = ['destination' => 'gateway', 'destination_url' => 'https://example.org/dataset/1', 'source_path' => '/about'];
-
-        $this->tracker()->track('clicks.clicked_referral_link', $properties);
-
-        $this->assertRow('clicks', 'clicked_referral_link', 'click_clicked_referral_link', null, $user, $properties);
-    }
-
-    public function test_users_created(): void
-    {
-        $this->publishDefaults();
-        $user = User::create();
-
-        $this->tracker()->created('users', $user);
-
-        $this->assertRow('users', 'created', 'user_created', $user, null, []);
-    }
-
-    public function test_enquiries_submitted(): void
-    {
-        $this->publishDefaults();
-        $user = $this->signIn();
-        $enquiry = Enquiry::create();
-
-        $this->tracker()->custom('enquiries', 'submitted', $enquiry);
-
-        $this->assertRow('enquiries', 'submitted', 'enquiry_submitted', $enquiry, $user, []);
-    }
-
-    public function test_clicks_clicked_internal_link(): void
-    {
-        $this->publishDefaults();
-        $user = $this->signIn();
-        $properties = ['destination_path' => '/datasets/1', 'source_path' => '/'];
-
-        $this->tracker()->track('clicks.clicked_internal_link', $properties);
-
-        $this->assertRow('clicks', 'clicked_internal_link', 'click_clicked_internal_link', null, $user, $properties);
-    }
-
-    public function test_forms_submitted(): void
-    {
-        $this->publishDefaults();
-        $user = $this->signIn();
-
-        $this->tracker()->track('forms.submitted', ['form' => 'data_access_request']);
-
-        $this->assertRow('forms', 'submitted', 'form_submitted', null, $user, ['form' => 'data_access_request']);
-    }
-
-    public function test_searches_filtered(): void
-    {
-        $this->publishDefaults();
-        $user = $this->signIn();
-
-        $this->tracker()->track('searches.filtered', ['filter_keys' => ['publisher', 'year']]);
-
-        $this->assertRow('searches', 'filtered', 'search_filtered', null, $user, ['filter_keys' => ['publisher', 'year']]);
-    }
-
     public function test_an_events_own_description_replaces_the_rule(): void
     {
         $this->publishDefaults([], ['pages.viewed' => ['description' => 'dataset_page_viewed']]);
@@ -203,51 +125,13 @@ final class RowFormatTest extends TrackingTestCase
     }
 
     /**
-     * The stub's events, every one switched on, with the fixture subjects enum.
+     * The stub's events, with the fixture subjects enum.
      *
      * @param  array<string, mixed>  $changes
      * @param  array<string, array<string, mixed>>  $eventChanges
      */
     private function publishDefaults(array $changes = [], array $eventChanges = []): void
     {
-        $enabled = array_fill_keys(self::DISABLED_BY_DEFAULT, ['enabled' => true]);
-
-        $this->publishWith(['strict' => true, 'subjects' => TrackingSubject::class, ...$changes], [...$enabled, ...$eventChanges]);
-    }
-
-    private function signIn(): User
-    {
-        $user = User::create();
-        $this->actingAs($user);
-
-        return $user;
-    }
-
-    /**
-     * @param  array<string, mixed>  $properties
-     */
-    private function assertRow(string $logName, string $event, string $description, User|Dataset|Enquiry|null $subject, ?User $causer, array $properties): void
-    {
-        $row = (array) $this->row();
-        unset($row['id']);
-
-        $this->assertSame([
-            'log_name' => $logName,
-            'description' => $description,
-            'subject_type' => $subject?->getMorphClass(),
-            'subject_id' => $subject?->getKey(),
-            'causer_type' => $causer?->getMorphClass(),
-            'causer_id' => $causer?->getKey(),
-            'properties' => json_encode($properties),
-            'created_at' => self::NOW,
-            'updated_at' => self::NOW,
-            'event' => $event,
-            'batch_uuid' => null,
-        ], $row);
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
+        $this->publishWith(['strict' => true, 'subjects' => TrackingSubject::class, ...$changes], $eventChanges);
     }
 }

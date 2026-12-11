@@ -69,14 +69,11 @@ final readonly class EventDefinition
         public array $routes = [],
         public ?int $maxPropertiesBytes = null,
     ) {
-        if (preg_match(self::KEY_PATTERN, $key) !== 1) {
-            throw self::invalidKey($key);
-        }
-
         $parts = explode('.', $key, 2);
 
-        // Never fails once the pattern matches: it is here to give logName and event their types.
-        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+        // The pattern guarantees two non-empty parts; checking them as well gives logName and
+        // event their types.
+        if (preg_match(self::KEY_PATTERN, $key) !== 1 || count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
             throw self::invalidKey($key);
         }
 

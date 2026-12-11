@@ -11,18 +11,7 @@ final class ConfigTrackingGateTest extends TestCase
 {
     // ── Happy path ───────────────────────────────────────────────────────────
 
-    /**
-     * @return iterable<string, array{0: bool, 1: bool}>
-     */
-    public static function switchValues(): iterable
-    {
-        yield 'both on' => [true, true];
-        yield 'tracking on, attribution off' => [true, false];
-        yield 'tracking off, attribution on' => [false, true];
-        yield 'both off' => [false, false];
-    }
-
-    #[DataProvider('switchValues')]
+    #[DataProvider('switchCombinations')]
     public function test_the_switches_are_the_configured_values(bool $tracking, bool $attribution): void
     {
         $config = self::stub();

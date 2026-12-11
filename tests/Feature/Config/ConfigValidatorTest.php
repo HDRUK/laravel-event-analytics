@@ -32,8 +32,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ConfigValidatorTest extends TestCase
 {
-    private const SENTINEL = 'SENTINEL-VALUE-7f3a';
-
     private const UNPUBLISHED = 'The event-analytics config is not published: run php artisan vendor:publish --tag=event-analytics-config.';
 
     // ── Failure and regression tests ─────────────────────────────────────────

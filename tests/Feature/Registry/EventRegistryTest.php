@@ -122,19 +122,6 @@ final class EventRegistryTest extends TestCase
         $this->registry()->forRouteName(self::UNTRACKED_ROUTE);
     }
 
-    public function test_the_route_index_is_built_once_per_process(): void
-    {
-        $this->publish(self::withEvents(self::events()));
-        $registry = $this->registry();
-        $registry->forRouteName(self::INDEX_ROUTE);
-
-        $config = self::withEvents(self::events());
-        $config['events'][self::LISTED]['routes'][] = self::UNTRACKED_ROUTE;
-        $this->publish($config);
-
-        $this->assertSame([], $registry->forRouteName(self::UNTRACKED_ROUTE));
-    }
-
     public function test_a_tracked_route_triggers_validation(): void
     {
         $validator = new CountingConfigValidator;
@@ -356,19 +343,6 @@ final class EventRegistryTest extends TestCase
             self::LISTED => ['schema' => FixtureSchema::class, 'channel' => Channel::Server, 'routes' => [self::INDEX_ROUTE]],
             self::CLICKED => ['schema' => FixtureSchema::class, 'channel' => Channel::Interaction],
         ];
-    }
-
-    /**
-     * @param  array<string, array<string, mixed>>  $events
-     * @return array<string, mixed>
-     */
-    private static function withEvents(array $events, ?string $subjects = null): array
-    {
-        $config = self::stub();
-        $config['events'] = $events;
-        $config['subjects'] = $subjects;
-
-        return $config;
     }
 
     /**

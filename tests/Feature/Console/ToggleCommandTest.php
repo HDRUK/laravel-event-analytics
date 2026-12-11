@@ -4,7 +4,6 @@ namespace Hdruk\EventAnalytics\Tests\Feature\Console;
 
 use Hdruk\EventAnalytics\Contracts\EventSettingsRepository;
 use Hdruk\EventAnalytics\Settings\DatabaseEventSettingsRepository;
-use Hdruk\EventAnalytics\Settings\EventSettings;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -100,7 +99,7 @@ final class ToggleCommandTest extends CommandTestCase
 
         $this->assertSame(1, $exitCode);
         $this->assertStringContainsString($message, $output);
-        $this->assertOverrides(null, null);
+        $this->assertOverrides(null, null, app(EventSettingsRepository::class)->get(self::INTERACTION_EVENT));
     }
 
     public function test_a_settings_driver_error_exits_1_naming_only_the_error_class(): void
@@ -127,7 +126,7 @@ final class ToggleCommandTest extends CommandTestCase
         $this->assertSame(0, $exitCode);
         $this->assertStringContainsString('Before: enabled yes (registry), track_causer yes (registry)', $output);
         $this->assertStringContainsString('After: enabled no (override), track_causer yes (registry)', $output);
-        $this->assertOverrides(false, null);
+        $this->assertOverrides(false, null, app(EventSettingsRepository::class)->get(self::INTERACTION_EVENT));
     }
 
     public function test_enable_overrides_an_event_the_config_disables(): void
@@ -150,7 +149,7 @@ final class ToggleCommandTest extends CommandTestCase
 
         $this->assertSame(0, $exitCode);
         $this->assertStringContainsString('After: enabled no (override), track_causer no (override)', $output);
-        $this->assertOverrides(false, false);
+        $this->assertOverrides(false, false, app(EventSettingsRepository::class)->get(self::INTERACTION_EVENT));
     }
 
     public function test_enable_with_causer_sets_both(): void
@@ -160,7 +159,7 @@ final class ToggleCommandTest extends CommandTestCase
 
         $this->runCommand(self::COMMAND, [...self::EVENT, '--enable' => true, '--causer' => 'on']);
 
-        $this->assertOverrides(true, true);
+        $this->assertOverrides(true, true, app(EventSettingsRepository::class)->get(self::INTERACTION_EVENT));
     }
 
     public function test_reset_clears_both_overrides(): void
@@ -174,7 +173,7 @@ final class ToggleCommandTest extends CommandTestCase
         $this->assertSame(0, $exitCode);
         $this->assertStringContainsString('Before: enabled no (override), track_causer no (override)', $output);
         $this->assertStringContainsString('After: enabled yes (registry), track_causer yes (registry)', $output);
-        $this->assertOverrides(null, null);
+        $this->assertOverrides(null, null, app(EventSettingsRepository::class)->get(self::INTERACTION_EVENT));
     }
 
     public function test_the_change_is_read_at_once_through_the_settings_cache(): void
@@ -182,15 +181,11 @@ final class ToggleCommandTest extends CommandTestCase
         $this->publishWith(['settings.cache_ttl' => 3600]);
         $this->useDatabaseSettings();
         $repository = app(EventSettingsRepository::class);
+        // Read once, so the value is cached before the command changes it.
         $repository->get(self::INTERACTION_EVENT);
 
         $this->runCommand(self::COMMAND, [...self::EVENT, '--disable' => true]);
 
         $this->assertFalse($repository->get(self::INTERACTION_EVENT)->enabled);
-    }
-
-    private function assertOverrides(?bool $enabled, ?bool $trackCauser): void
-    {
-        $this->assertEquals(new EventSettings($enabled, $trackCauser), app(EventSettingsRepository::class)->get(self::INTERACTION_EVENT));
     }
 }

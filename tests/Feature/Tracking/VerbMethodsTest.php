@@ -9,7 +9,6 @@ use Hdruk\EventAnalytics\Tests\Fixtures\Enquiry;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\ModelChangeSchema;
 use Hdruk\EventAnalytics\Tests\Fixtures\TrackingSubject;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -93,10 +92,5 @@ final class VerbMethodsTest extends TrackingTestCase
         ];
 
         $this->publishWith(['strict' => true, 'subjects' => TrackingSubject::class, 'events' => $events, ...$changes]);
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

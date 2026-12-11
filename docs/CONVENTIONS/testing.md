@@ -29,6 +29,21 @@ Run them before writing the code and check that they fail for the right reason.
   `#[DataProvider]`.
 - Feature tests extend `Hdruk\EventAnalytics\Tests\TestCase`, which boots the package in
   Orchestra Testbench. Tests that need no Laravel application extend PHPUnit's `TestCase`.
+- A helper or data provider used by more than one test class lives on the lowest base class
+  they share: `TestCase` (publishing the stub with changes, the database settings driver,
+  `SENTINEL`), `TrackingTestCase` (the tracker, rows, reported failures) or
+  `EndpointTestCase` (requests to the endpoint, the ways tracking is off). Base classes are used
+  rather than traits, because each helper needs the application the base class boots. A helper
+  used by one class stays private to it.
+- A test class that needs Laravel Pennant sets `protected const USES_PENNANT = true;`:
+  `TestCase` then registers Pennant on its in-memory store. Other tests run without it, as a
+  host that doesn't use Pennant does.
+- **Test doubles.** A behaviour a test needs from a driver, resolver or schema is a small fixture
+  class of its own in `tests/Fixtures`, because the config names these by class and the package
+  builds them itself. Where a test needs many variations of one fixture (rules, extractors),
+  the fixture takes them through static properties instead (`ConfigurableSchema`,
+  `DatasetsListedSchema`). Static state in a fixture is reset in `TestCase::tearDown()`, in one
+  place, so a new fixture with static state is added there.
 - A hardened rule's test extends `Tests\Unit\Rules\HardenedRuleTestCase`, which runs the tests
   every rule shares: the rule and its exported pattern reject and accept the same values,
   non-strings, invalid UTF-8 and over-long values are rejected, and the export carries the
@@ -96,9 +111,10 @@ a folder name with a space) breaks the run.
 
 Tests that write rows extend `Tests\Feature\Tracking\TrackingTestCase`. It runs Spatie's own
 migrations and creates tables for the fixture models (`Fixtures\User`, `Fixtures\Dataset`,
-`Fixtures\Enquiry`) in the in-memory database, and its `publishWith()` publishes the stub with
-some keys changed. Event fields are changed through its second argument, because an event
-key's `.` can't be part of a dot-notation path.
+`Fixtures\Enquiry`) in the in-memory database, and fakes Laravel's exception handler, so a
+test asserts on what was reported. `TestCase::publishWith()` publishes the stub with some keys
+changed. Event fields are changed through its second argument, because an event key's `.`
+can't be part of a dot-notation path.
 
 - **Every entry point behaves the same.** `EntryPointsTest` runs each step of the tracker's
   flow (config, switches, event, properties, subject, drivers, write, causer) through every
@@ -106,9 +122,10 @@ key's `.` can't be part of a dot-notation path.
   that stops following the shared flow fails on its own row. A new entry point is added to its
   provider, and a new step to the flow gets a test there. The steps' details are tested once,
   through one entry point, in the other tracking tests.
-- **Row-format tests are regression guards.** `RowFormatTest` asserts every `activity_log`
-  column for each default event: the row format is what reports depend on, so any change to it
-  shows up as a failing test. A new default event gets a row-format test.
+- **Row-format tests are regression guards.** The row format is what reports depend on, so any
+  change to it shows up as a failing test. `DefaultEventsEndToEndTest` (below) asserts every
+  `activity_log` column for each default event, and `RowFormatTest` covers what the options
+  and Spatie could change in a row.
 - **Write errors** are caused by dropping the `activity_log` table. `ActivityWriter` is `final`
   and isn't mocked.
 - **Values in errors.** Tests of a failure pass a sentinel value and assert that it appears in no
@@ -138,13 +155,11 @@ Every write goes through Spatie and Eloquent with bound parameters.
 key as `events.*.<field>`, with the tests that prove changing it changes behaviour. It fails when:
 
 - a key in `config/event-analytics.php` has no entry, or an entry names no key;
-- an entry names a test method that doesn't exist.
+- an entry names a test method that doesn't exist;
 - the stub's reference event entry and `EventDefinition`'s public properties (in snake_case,
   except `key`, `logName` and `event`, which come from the event key) list different fields.
 
-While the package is being built, an entry may be `'pending'`. Once the build is complete,
-`PENDING_ALLOWED` is set to `false` and a pending entry fails. A new config key therefore needs
-its tests in the same change.
+A new config key therefore needs its tests in the same change.
 
 `ConfigDefaultsTest` checks that `ConfigDefaults` (the values a missing key takes) matches the
 stub, so the two can't drift apart.

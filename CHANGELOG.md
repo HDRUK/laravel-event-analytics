@@ -37,8 +37,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 - `Schema::validate()`: validates an event's properties with Laravel's validator, keeps only the
   validated keys, and rejects properties over the size limit, measured as stored JSON.
 - The six default schemas: `pages.viewed`, `clicks.clicked_referral_link` (destinations from
-  `ReferralDestination`, replaceable by overriding `destinations()`), `clicks.clicked_internal_link`,
-  `forms.submitted`, `searches.filtered`, and `EmptySchema`.
+  `ReferralDestination`, replaceable by overriding `destinations()`),
+  `clicks.clicked_internal_link`, `forms.submitted`, `searches.filtered`, and `EmptySchema`.
 - `DatabaseEventSettingsRepository`: per-event overrides of `enabled` and `track_causer` in a
   `tracked_event_settings` table on the activity log's connection, with cached reads. Its
   migration is published with `--tag=event-analytics-migrations`.
@@ -63,8 +63,9 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   checks the config, the global switches, the event, its `enabled`, its properties (and a verb's
   subject) and its causer, in that order, and returns a `TrackResult`. Switches are checked
   before input, so a switched-off event never reports or throws for bad input.
-- `ActivityWriter`: writes each row in its write mode, through Spatie's `activity()` builder, with the subject and
-  causer taken as captured (never reloaded), no batch UUID, and timestamps in the app's timezone.
+- `ActivityWriter`: writes each row in its write mode, through Spatie's `activity()` builder,
+  with the subject and causer taken as captured (never reloaded), no batch UUID, and timestamps
+  in the app's timezone.
 - `DefaultTrackingUserResolver` (the signed-in user on `http.guard`), and `http.user_resolver` to
   replace it. Only an Eloquent model is stored as the causer.
 - `TrackingFailedException`: tracking failures are reported with the event key, status, reason
@@ -122,8 +123,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   commands. Each checks the config first with the validator tracking uses, without logging, and
   none prints the schema token, connection details or config values. `list --validate` also
   lists missing and unknown keys and a `config_version` mismatch; `list` prints the global
-  switches above the table, and each event's write mode with its source; `export` prints exactly the
-  schema route's body, and ignores the global tracking switch.
+  switches above the table, and each event's write mode with its source; `export` prints
+  exactly the schema route's body, and ignores the global tracking switch.
 - Stored properties are normalised after validation (`PropertyNormaliser`): a value under
   `integer` or `boolean` is stored as that type (`"5"` as `5`, `"0"` as `false`), and an empty or
   whitespace-only string is left out (removed from a list). Validation stays as lenient as

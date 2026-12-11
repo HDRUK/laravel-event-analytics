@@ -53,13 +53,6 @@ final class EntryPointsTest extends TrackingTestCase
     /** Fails RequiredChangeSchema: `after` is required and must not be empty. */
     private const INVALID_CHANGE = [];
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Exceptions::fake();
-    }
-
     /**
      * Each entry point as a call taking the log name, the subject and the `after` change.
      *
@@ -318,15 +311,5 @@ final class EntryPointsTest extends TrackingTestCase
 
         $this->assertResult(TrackStatus::Failed, TrackReason::InvalidSubject, $result);
         $this->assertNull($result->errors);
-    }
-
-    private function assertResult(TrackStatus $status, ?TrackReason $reason, TrackResult $result): void
-    {
-        $this->assertSame([$status, $reason], [$result->status, $result->reason]);
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

@@ -25,7 +25,7 @@ use Illuminate\Validation\Validator;
 final class TrackedEventRequest
 {
     /** The envelope keys whose value must be a JSON object. */
-    public const OBJECT_KEYS = ['subject', 'properties'];
+    private const OBJECT_KEYS = ['subject', 'properties'];
 
     /** The top-level keys an envelope may hold. */
     public const KEYS = ['event', ...self::OBJECT_KEYS];

@@ -4,7 +4,7 @@ namespace Hdruk\EventAnalytics\Http\Controllers;
 
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Export\SchemaExporter;
-use Hdruk\EventAnalytics\Http\Concerns\HandlesTrackedEventRequests;
+use Hdruk\EventAnalytics\Http\UndefinedRoute;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,8 +15,6 @@ use Illuminate\Http\Request;
  */
 final class SchemaController
 {
-    use HandlesTrackedEventRequests;
-
     /**
      * Lists the interaction events that may be sent, with their exported schemas, encoded as
      * their version was. A settings-driver error is reported, and answered with the
@@ -27,7 +25,7 @@ final class SchemaController
         try {
             $payload = $exporter->payload();
         } catch (TrackingFailedException $e) {
-            $this->reportFailureAsNotFound($request, $e);
+            UndefinedRoute::afterFailure($request, $e);
         }
 
         return new JsonResponse($payload, options: SchemaExporter::JSON_FLAGS);

@@ -28,14 +28,6 @@ final class CheckOrderTest extends EndpointTestCase
     /** An ID no dataset has. */
     private const MISSING_ID = 999;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        SwitchedOffMidRequestGate::$checks = 0;
-        DisabledMidRequestSettings::$lookups = 0;
-    }
-
     // ── Failure and regression tests ─────────────────────────────────────────
 
     public function test_signed_out_on_a_requires_auth_event_gets_401_even_for_a_missing_subject(): void
@@ -94,15 +86,6 @@ final class CheckOrderTest extends EndpointTestCase
         $this->sendWithSubject(Dataset::create()->getKey(), ['source_path' => '//evil.example.org'])->assertNotFound();
     }
 
-    /**
-     * @return iterable<string, array{0: bool}>
-     */
-    public static function strictModes(): iterable
-    {
-        yield 'non-strict' => [false];
-        yield 'strict' => [true];
-    }
-
     #[DataProvider('strictModes')]
     public function test_invalid_properties_from_an_allowed_caller_get_the_same_422_in_both_modes(bool $strict): void
     {
@@ -131,6 +114,7 @@ final class CheckOrderTest extends EndpointTestCase
         Schema::drop('activity_log');
 
         $this->assertHidden($this->sendEnvelope(['event' => self::EVENT, 'properties' => self::PROPERTIES]));
+        $this->createActivityLogTable();
         $this->assertReportedOnce('Tracking "'.self::EVENT.'" ended Failed(write_error), caused by '.QueryException::class.'.');
     }
 

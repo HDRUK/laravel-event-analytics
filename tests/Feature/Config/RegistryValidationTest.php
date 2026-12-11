@@ -22,8 +22,6 @@ final class RegistryValidationTest extends TestCase
 {
     private const EVENT = 'datasets.viewed';
 
-    private const SENTINEL = 'SENTINEL-VALUE-7f3a';
-
     private const KEY_FORMAT = 'the key must be log_name.event, each part 1 to 64 lowercase letters, digits or _.';
 
     // ── Failure and regression tests ─────────────────────────────────────────
@@ -193,7 +191,6 @@ final class RegistryValidationTest extends TestCase
             self::EVENT => ['schema' => FixtureSchema::class, 'subject_types' => [CountingSubject::First, CountingSubject::Second]],
             'datasets.listed' => ['schema' => FixtureSchema::class, 'subject_types' => [CountingSubject::First]],
         ], CountingSubject::class);
-        ModelClassCalls::$count = 0;
 
         $problems = $this->validator()->problems($config);
 
@@ -211,16 +208,7 @@ final class RegistryValidationTest extends TestCase
         $this->assertStringNotContainsString(self::SENTINEL, $problems[0]);
     }
 
-    /**
-     * @return iterable<string, array{0: string}>
-     */
-    public static function environments(): iterable
-    {
-        yield 'testing (strict by default)' => ['testing'];
-        yield 'production (not strict)' => ['production'];
-    }
-
-    #[DataProvider('environments')]
+    #[DataProvider('strictAndNonStrictEnvironments')]
     public function test_a_registry_problem_throws_on_use_in_every_environment_with_tracking_switched_off(string $environment): void
     {
         $this->app['env'] = $environment;
@@ -270,21 +258,6 @@ final class RegistryValidationTest extends TestCase
         $config = self::withEvents([self::EVENT => ['schema' => FixtureSchema::class]], TrackingSubject::class);
 
         $this->assertSame([], $this->validator()->problems($config));
-    }
-
-    /**
-     * The stub with its events replaced, and optionally a subjects enum.
-     *
-     * @param  array<array-key, mixed>  $events
-     * @return array<string, mixed>
-     */
-    private static function withEvents(array $events, ?string $subjects = null): array
-    {
-        $config = self::stub();
-        $config['events'] = $events;
-        $config['subjects'] = $subjects;
-
-        return $config;
     }
 
     private function validator(): ConfigValidator

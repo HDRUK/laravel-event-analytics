@@ -3,11 +3,9 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Http;
 
 use Hdruk\EventAnalytics\Enums\Channel;
-use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\TrackingTestCase;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\CollectionLinkSchema;
 use Hdruk\EventAnalytics\Tests\Fixtures\TrackingSubject;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 
@@ -39,18 +37,32 @@ abstract class EndpointTestCase extends TrackingTestCase
     /** The headers a front-end server sends: a JSON body, and JSON wanted back. */
     protected const JSON_HEADERS = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
 
+    /**
+     * Each way tracking is off for the whole app: published config changes, then app config.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: array<string, mixed>}>
+     */
+    public static function offStates(): iterable
+    {
+        yield 'the tracking switch is off' => [['global.tracking_enabled' => false], []];
+        yield 'activitylog.enabled is false' => [[], ['activitylog.enabled' => false]];
+        yield 'the config is invalid' => [['strict' => 'yes'], []];
+    }
+
+    /**
+     * @return iterable<string, array{0: bool}>
+     */
+    public static function strictModes(): iterable
+    {
+        yield 'non-strict' => [false];
+        yield 'strict' => [true];
+    }
+
     protected function getEnvironmentSetUp($app): void
     {
         parent::getEnvironmentSetUp($app);
 
         $app['config']->set('app.debug', false);
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Exceptions::fake();
     }
 
     /**
@@ -116,15 +128,6 @@ abstract class EndpointTestCase extends TrackingTestCase
         $this->assertSame(['message', 'errors'], array_keys($response->json()));
         $this->assertSame($errors, $response->json('errors'));
         $this->assertSame([], $this->rows());
-    }
-
-    /**
-     * Asserts one TrackingFailedException was reported, with this message.
-     */
-    protected function assertReportedOnce(string $message): void
-    {
-        Exceptions::assertReportedCount(1);
-        Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->getMessage() === $message && $e->getPrevious() === null);
     }
 
     /**

@@ -29,7 +29,7 @@ use Normalizer;
 final class DefaultInputSanitiser implements SanitisesInput
 {
     /** The error key for a bad key at the top level of the input. */
-    public const ROOT = 'input';
+    private const ROOT = 'input';
 
     public const INVALID_VALUE = 'must be valid UTF-8.';
 

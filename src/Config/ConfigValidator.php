@@ -225,7 +225,7 @@ class ConfigValidator
             }
         }
 
-        foreach (array_diff_key($values, $rules) as $key => $value) {
+        foreach (array_keys(array_diff_key($values, $rules)) as $key) {
             $notices[] = Message::format(Message::UNKNOWN_KEY, ['key' => $prefix.$key]);
         }
     }
@@ -266,7 +266,7 @@ class ConfigValidator
 
         array_push($problems, ...$this->schemaRules->problems($key, $entry));
 
-        foreach (array_diff_key($entry, $rules) as $field => $value) {
+        foreach (array_keys(array_diff_key($entry, $rules)) as $field) {
             $notices[] = Message::format(Message::EVENT_UNKNOWN_KEY, ['event' => $key, 'field' => $field]);
         }
     }

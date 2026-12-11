@@ -9,9 +9,7 @@ use Hdruk\EventAnalytics\Schemas\EmptySchema;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\TrackingTestCase;
 use Hdruk\EventAnalytics\Tests\Fixtures\Dataset;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -30,7 +28,6 @@ final class WriteModeParityTest extends TrackingTestCase
     {
         parent::setUp();
 
-        Exceptions::fake();
         $this->useDatabaseQueue();
     }
 
@@ -184,10 +181,5 @@ final class WriteModeParityTest extends TrackingTestCase
     private function paths(): array
     {
         return array_map(fn (object $row): mixed => json_decode($row->properties, true)['path'], $this->rows());
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

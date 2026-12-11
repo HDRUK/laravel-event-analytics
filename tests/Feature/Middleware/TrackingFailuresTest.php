@@ -42,8 +42,8 @@ final class TrackingFailuresTest extends MiddlewareTestCase
      */
     public static function extractorFailures(): iterable
     {
-        $error = fn (): Throwable => new RuntimeException('SENTINEL-VALUE-7f3a');
-        $invalid = fn (): Throwable => ValidationException::withMessages(['path' => 'SENTINEL-VALUE-7f3a']);
+        $error = fn (): Throwable => new RuntimeException(self::SENTINEL);
+        $invalid = fn (): Throwable => ValidationException::withMessages(['path' => self::SENTINEL]);
 
         yield 'fromHttp() fails' => ['properties', $error, 'Failed(invalid_properties), caused by '.RuntimeException::class.'.', TrackingFailedException::class];
         yield 'fromHttp() rejects its input' => ['properties', $invalid, 'Failed(invalid_properties), caused by '.ValidationException::class.'.', ValidationException::class];
@@ -294,10 +294,10 @@ final class TrackingFailuresTest extends MiddlewareTestCase
         };
         Route::post(self::URI, fn () => response()->json(self::INDEX_BODY))->middleware(self::TRACK_EVENT);
 
-        $this->postJson(self::URI, ['password' => 'SENTINEL-VALUE-7f3a'])->assertOk();
+        $this->postJson(self::URI, ['password' => self::SENTINEL])->assertOk();
 
         // The extractor returned both, and neither has a rule.
-        $this->assertSame(['SENTINEL-VALUE-7f3a', self::INDEX_BODY], [$extracted['password'], $extracted['body']]);
+        $this->assertSame([self::SENTINEL, self::INDEX_BODY], [$extracted['password'], $extracted['body']]);
         $this->assertSame(['filter_keys' => []], $this->storedProperties());
     }
 

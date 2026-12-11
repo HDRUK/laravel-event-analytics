@@ -19,13 +19,6 @@ final class PropertyValidationTest extends TestCase
 
     private const TOO_LARGE = 'The properties must be 2000 bytes or less when encoded as JSON.';
 
-    protected function tearDown(): void
-    {
-        ConfigurableSchema::reset();
-
-        parent::tearDown();
-    }
-
     // ── Failure and regression tests ─────────────────────────────────────────
 
     public function test_unknown_property_keys_are_stripped(): void

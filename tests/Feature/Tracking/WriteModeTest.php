@@ -4,7 +4,6 @@ namespace Hdruk\EventAnalytics\Tests\Feature\Tracking;
 
 use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Enums\WriteMode;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -41,20 +40,5 @@ final class WriteModeTest extends TrackingTestCase
         $this->publishWith(['write_mode' => $other], [self::EVENT => ['write_mode' => $mode]]);
 
         $this->assertSame($status, $this->tracker()->track(self::EVENT, ['path' => '/'])->status);
-    }
-
-    public function test_sync_writes_the_row_during_the_call(): void
-    {
-        $this->publishWith(['write_mode' => WriteMode::Sync]);
-
-        $result = $this->tracker()->track(self::EVENT, ['path' => '/']);
-
-        $this->assertSame(TrackStatus::Written, $result->status);
-        $this->assertCount(1, $this->rows());
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

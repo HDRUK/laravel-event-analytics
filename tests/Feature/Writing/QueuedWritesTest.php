@@ -10,7 +10,6 @@ use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
 use Hdruk\EventAnalytics\Jobs\WriteTrackedEvent;
 use Hdruk\EventAnalytics\Tests\Feature\Tracking\TrackingTestCase;
 use Hdruk\EventAnalytics\Tests\Fixtures\Dataset;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Hdruk\EventAnalytics\Tracking\PendingEvent;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +28,7 @@ final class QueuedWritesTest extends TrackingTestCase
     private const PATH = '/datasets';
 
     /** A property value that must never reach a report or the failed job's exception. */
-    private const SENTINEL_PATH = '/SENTINEL-VALUE-7f3a';
+    private const SENTINEL_PATH = '/'.self::SENTINEL;
 
     private const QUEUE = 'analytics';
 
@@ -37,7 +36,6 @@ final class QueuedWritesTest extends TrackingTestCase
     {
         parent::setUp();
 
-        Exceptions::fake();
         $this->useDatabaseQueue();
     }
 
@@ -193,10 +191,5 @@ final class QueuedWritesTest extends TrackingTestCase
         $this->runQueueWorker();
 
         return DB::table('jobs')->sole()->attempts;
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }

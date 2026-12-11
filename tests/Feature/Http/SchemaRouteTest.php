@@ -6,14 +6,11 @@ use Hdruk\EventAnalytics\Contracts\EventSettingsRepository;
 use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
 use Hdruk\EventAnalytics\Settings\DatabaseEventSettingsRepository;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
-use Laravel\Pennant\PennantServiceProvider;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 /**
  * `GET api/tracked_events/schemas`: the enabled interaction events' schemas, for front-end
@@ -35,32 +32,19 @@ final class SchemaRouteTest extends EndpointTestCase
     /** The stub's interaction events that are enabled, in config order. */
     private const STUB_EVENTS = ['pages.viewed', 'clicks.clicked_referral_link'];
 
-    private const SETTINGS_MIGRATION = __DIR__.'/../../../database/migrations/create_tracked_event_settings_table.php.stub';
-
-    protected function getPackageProviders($app): array
-    {
-        return [...parent::getPackageProviders($app), PennantServiceProvider::class];
-    }
-
-    protected function getEnvironmentSetUp($app): void
-    {
-        parent::getEnvironmentSetUp($app);
-
-        // Pennant's in-memory store, so an undefined flag is the gate's own error.
-        $app['config']->set('pennant.default', 'array');
-    }
+    protected const USES_PENNANT = true;
 
     /**
      * The stub with the schema route on, published before boot so the route is registered.
      */
     protected function publishTheStub($app): void
     {
-        $this->publish(self::configWith(self::ROUTE_ON), $app);
+        $this->publishWith(self::ROUTE_ON, app: $app);
     }
 
     protected function requireAuthOnTheSchemaRoute($app): void
     {
-        $this->publish(self::configWith([...self::ROUTE_ON, 'http.routes.schemas.middleware' => ['api', 'auth']]), $app);
+        $this->publishWith([...self::ROUTE_ON, 'http.routes.schemas.middleware' => ['api', 'auth']], app: $app);
     }
 
     // ── Failure and regression tests ─────────────────────────────────────────
@@ -69,7 +53,7 @@ final class SchemaRouteTest extends EndpointTestCase
      * @param  array<string, mixed>  $changes
      * @param  array<string, mixed>  $appConfig
      */
-    #[DataProviderExternal(TrackingOffTest::class, 'offStates')]
+    #[DataProvider('offStates')]
     public function test_the_route_gets_the_undefined_route_404_when_tracking_is_off(array $changes, array $appConfig): void
     {
         $this->publishWithRoute($changes);
@@ -87,7 +71,7 @@ final class SchemaRouteTest extends EndpointTestCase
         Exceptions::assertNothingReported();
     }
 
-    #[DataProviderExternal(TrackingOffTest::class, 'strictModes')]
+    #[DataProvider('strictModes')]
     public function test_a_gate_error_gets_the_404_and_is_reported(bool $strict): void
     {
         // No Pennant flag is defined, so the gate throws on the tracking flag.
@@ -97,7 +81,7 @@ final class SchemaRouteTest extends EndpointTestCase
         $this->assertReportedOnce('Tracking over HTTP ended Skipped(gate_error), caused by RuntimeException.');
     }
 
-    #[DataProviderExternal(TrackingOffTest::class, 'strictModes')]
+    #[DataProvider('strictModes')]
     public function test_a_settings_driver_error_gets_the_404_and_is_reported(bool $strict): void
     {
         // No tracked_event_settings table exists, so the first event's lookup fails.
@@ -184,7 +168,7 @@ final class SchemaRouteTest extends EndpointTestCase
 
     public function test_the_settings_override_decides_which_events_are_listed(): void
     {
-        $this->withDatabaseSettings();
+        $this->useDatabaseSettings();
         $settings = app(EventSettingsRepository::class);
         $settings->set('pages.viewed', false, null);
         $settings->set('forms.submitted', true, null);
@@ -266,7 +250,7 @@ final class SchemaRouteTest extends EndpointTestCase
     public function test_the_version_changes_only_when_the_events_change(): void
     {
         // Events change at runtime through the settings overrides, as the toggle command sets them.
-        $this->withDatabaseSettings();
+        $this->useDatabaseSettings();
         $first = $this->fetchSchemas(self::TOKEN)->json('version');
         $again = $this->fetchSchemas(self::TOKEN)->json('version');
         app(EventSettingsRepository::class)->set('pages.viewed', false, null);
@@ -334,30 +318,5 @@ final class SchemaRouteTest extends EndpointTestCase
     private function publishWithRoute(array $changes = [], array $eventChanges = []): void
     {
         $this->publishWith([...self::ROUTE_ON, ...$changes], $eventChanges);
-    }
-
-    /**
-     * The database settings driver, with its table, so overrides can be set.
-     */
-    private function withDatabaseSettings(): void
-    {
-        (require self::SETTINGS_MIGRATION)->up();
-        $this->publishWithRoute(['settings.driver' => DatabaseEventSettingsRepository::class]);
-    }
-
-    /**
-     * The stub with these dot-notation changes.
-     *
-     * @param  array<string, mixed>  $changes
-     * @return array<string, mixed>
-     */
-    private static function configWith(array $changes): array
-    {
-        $config = self::stub();
-        foreach ($changes as $key => $value) {
-            Arr::set($config, $key, $value);
-        }
-
-        return $config;
     }
 }

@@ -21,8 +21,6 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Pennant\Events\FeatureUpdated;
-use Laravel\Pennant\Events\FeatureUpdatedForAllScopes;
 use Laravel\Pennant\Events\UnknownFeatureResolved;
 
 final class EventAnalyticsServiceProvider extends ServiceProvider
@@ -104,9 +102,7 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
             return;
         }
 
-        $events = $this->app->make(Dispatcher::class);
-        $events->listen(UnknownFeatureResolved::class, fn (UnknownFeatureResolved $event) => $this->app->make(UnknownPennantFlags::class)->recordUnknown($event));
-        $events->listen([FeatureUpdated::class, FeatureUpdatedForAllScopes::class], fn (FeatureUpdated|FeatureUpdatedForAllScopes $event) => $this->app->make(UnknownPennantFlags::class)->recordUpdated($event));
+        $this->app->make(Dispatcher::class)->listen(UnknownFeatureResolved::class, fn (UnknownFeatureResolved $event) => $this->app->make(UnknownPennantFlags::class)->recordUnknown($event));
     }
 
     /**

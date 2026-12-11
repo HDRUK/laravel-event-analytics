@@ -9,8 +9,9 @@ use Hdruk\EventAnalytics\Tests\Fixtures\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Successful requests: the response for each write mode, and the row stored for each default
- * interaction event and for CDS's collection-link click.
+ * Successful requests: the response for each write mode, and the row stored for a product event
+ * with a subject (CDS's collection-link click). Each default event's row is checked end to end in
+ * DefaultEventsEndToEndTest.
  */
 final class ResponsesTest extends EndpointTestCase
 {
@@ -47,41 +48,6 @@ final class ResponsesTest extends EndpointTestCase
 
         // The deferred write ran when the test request ended; the queued job ran on the sync queue.
         $this->assertSame(self::PROPERTIES, json_decode($this->row()->properties, true));
-    }
-
-    /**
-     * Each default interaction event, with properties its schema accepts.
-     *
-     * @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string}>
-     */
-    public static function interactionDefaults(): iterable
-    {
-        yield 'pages.viewed' => ['pages.viewed', ['path' => '/datasets'], 'page_viewed'];
-        yield 'clicks.clicked_referral_link' => ['clicks.clicked_referral_link', ['destination' => 'gateway', 'destination_url' => 'https://example.org/x', 'source_path' => '/about'], 'click_clicked_referral_link'];
-        yield 'clicks.clicked_internal_link' => ['clicks.clicked_internal_link', ['destination_path' => '/datasets', 'source_path' => '/about'], 'click_clicked_internal_link'];
-        yield 'forms.submitted' => ['forms.submitted', ['form' => 'contact_us'], 'form_submitted'];
-        yield 'searches.filtered' => ['searches.filtered', ['filter_keys' => ['publisher', 'licence']], 'search_filtered'];
-    }
-
-    /**
-     * @param  array<string, mixed>  $properties
-     */
-    #[DataProvider('interactionDefaults')]
-    public function test_each_default_interaction_event_is_stored_from_a_post(string $event, array $properties, string $description): void
-    {
-        // Three of them ship switched off.
-        $this->publishWith([], [$event => ['enabled' => true]]);
-        $user = User::create();
-        $this->actingAs($user);
-
-        $this->sendEnvelope(['event' => $event, 'properties' => $properties])->assertCreated();
-
-        [$logName, $name] = explode('.', $event);
-        $row = $this->row();
-        $this->assertSame(
-            [$logName, $name, $description, $properties, User::class, $user->getKey()],
-            [$row->log_name, $row->event, $row->description, json_decode($row->properties, true), $row->causer_type, $row->causer_id],
-        );
     }
 
     public function test_cds_collection_link_click_is_stored_as_cds_stores_it(): void

@@ -60,9 +60,9 @@ abstract class Schema
 
     /**
      * Validates the properties with Laravel's validator, keeping only the validated keys: keys
-     * without a rule are dropped. Then normalises them for storage (PropertyNormaliser: each
-     * integer and boolean value as that type, empty text left out), and checks their size, measured as
-     * stored (JSON-encoded), so dropped keys never count.
+     * without a rule are dropped. Then normalises them for storage (PropertyNormaliser: integer
+     * and boolean values as that type, empty text left out), and checks their size as stored
+     * (JSON-encoded), so dropped keys never count.
      *
      * @param  array<array-key, mixed>  $properties
      * @param  positive-int  $maxBytes  the event's max_properties_bytes, else the global value

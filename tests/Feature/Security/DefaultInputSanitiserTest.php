@@ -72,9 +72,9 @@ final class DefaultInputSanitiserTest extends TestCase
 
     public function test_the_error_never_contains_the_value(): void
     {
-        $value = "SENTINEL-VALUE-7f3a\xC3\x28";
+        $value = self::SENTINEL."\xC3\x28";
 
-        $this->assertStringNotContainsString('SENTINEL', json_encode($this->errors(['path' => $value]), JSON_INVALID_UTF8_SUBSTITUTE) ?: '');
+        $this->assertStringNotContainsString(self::SENTINEL, json_encode($this->errors(['path' => $value]), JSON_INVALID_UTF8_SUBSTITUTE) ?: '');
     }
 
     /**

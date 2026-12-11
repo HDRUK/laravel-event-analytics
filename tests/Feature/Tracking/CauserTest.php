@@ -11,7 +11,6 @@ use Hdruk\EventAnalytics\Tests\Fixtures\Auth\GenericUserResolver;
 use Hdruk\EventAnalytics\Tests\Fixtures\Auth\ThrowingUserResolver;
 use Hdruk\EventAnalytics\Tests\Fixtures\Config\CustomUserResolver;
 use Hdruk\EventAnalytics\Tests\Fixtures\User;
-use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Illuminate\Support\Facades\Exceptions;
 use RuntimeException;
 
@@ -34,13 +33,6 @@ final class CauserTest extends TrackingTestCase
 
         $app['config']->set('auth.guards.'.self::GUARD, ['driver' => 'session', 'provider' => 'users']);
         $app['config']->set('auth.providers.users.model', User::class);
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Exceptions::fake();
     }
 
     // ── Failure and regression tests ─────────────────────────────────────────
@@ -72,7 +64,7 @@ final class CauserTest extends TrackingTestCase
         $this->assertSame([TrackStatus::Skipped, TrackReason::GateError], [$result->status, $result->reason]);
         $this->assertSame([], $this->rows());
         Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->causeClass === RuntimeException::class
-            && ! str_contains($e->getMessage(), 'SENTINEL'));
+            && ! str_contains($e->getMessage(), self::SENTINEL));
     }
 
     public function test_the_resolver_is_not_called_when_attribution_is_off(): void
@@ -172,10 +164,5 @@ final class CauserTest extends TrackingTestCase
     {
         $row = $this->row();
         $this->assertSame([$type, $id], [$row->causer_type, $row->causer_id]);
-    }
-
-    private function tracker(): EventTracker
-    {
-        return $this->app->make(EventTracker::class);
     }
 }
