@@ -22,12 +22,18 @@ Always require a tagged version, never `dev-main`.
 # Recommended: any 1.x release from 1.0.0, never 2.0.0
 composer require hdruk/laravel-event-analytics:^1.0
 
+# PATCH releases only: any 1.0.x from 1.0.0, never 1.1.0
+composer require hdruk/laravel-event-analytics:~1.0.0
+
 # Pin an exact version, if your product must change only when you choose to
 composer require hdruk/laravel-event-analytics:1.0.0
 ```
 
-With `^1.0`, `composer update` brings in MINOR and PATCH releases. A MAJOR release is only
-installed when you change the constraint.
+With `^1.0`, `composer update` brings in MINOR and PATCH releases; with `~1.0.0`, PATCH releases
+only. A MAJOR release is only installed when you change the constraint.
+
+Commit your product's `composer.lock`, so every environment installs the exact release you
+tested, and an upgrade happens only when someone runs `composer update`.
 
 ## After upgrading
 

@@ -3,6 +3,7 @@
 namespace Hdruk\EventAnalytics\Tests\Feature\Http;
 
 use Hdruk\EventAnalytics\Enums\Channel;
+use Hdruk\EventAnalytics\Security\DefaultInputSanitiser;
 use Hdruk\EventAnalytics\Tests\Fixtures\Auth\ThrowingUserResolver;
 use Hdruk\EventAnalytics\Tests\Fixtures\Schemas\CommentSchema;
 use Hdruk\EventAnalytics\Tests\Fixtures\Security\RejectingSanitiser;
@@ -18,6 +19,9 @@ final class InputHardeningTest extends EndpointTestCase
 {
     /** The body cap the size tests publish. */
     private const MAX_BODY_BYTES = 100;
+
+    /** A default event with a list property, off in the stub. */
+    private const LIST_EVENT = 'searches.filtered';
 
     // ── Failure and regression tests ─────────────────────────────────────────
 
@@ -140,6 +144,26 @@ final class InputHardeningTest extends EndpointTestCase
 
         $this->sendEnvelope(['event' => self::EVENT, 'properties' => ['path' => '/'.str_repeat('a', 30)]])
             ->assertUnprocessable()->assertJsonValidationErrorFor('properties');
+        $this->assertSame([], $this->rows());
+    }
+
+    public function test_an_object_sent_for_a_list_property_gets_422_on_that_property(): void
+    {
+        $this->publishWith(eventChanges: [self::LIST_EVENT => ['enabled' => true]]);
+
+        $response = $this->sendEnvelope(['event' => self::LIST_EVENT, 'properties' => ['filter_keys' => ['type' => 'dataset']]]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrorFor('properties.filter_keys');
+        $this->assertSame([], $this->rows());
+    }
+
+    public function test_a_key_inside_properties_with_a_bidi_character_gets_422(): void
+    {
+        $this->publishWith(eventChanges: [self::LIST_EVENT => ['enabled' => true]]);
+
+        $response = $this->sendEnvelope(['event' => self::LIST_EVENT, 'properties' => ['filter_keys' => ["type\u{202E}" => 'dataset']]]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['properties.filter_keys' => DefaultInputSanitiser::INVALID_KEY]);
         $this->assertSame([], $this->rows());
     }
 

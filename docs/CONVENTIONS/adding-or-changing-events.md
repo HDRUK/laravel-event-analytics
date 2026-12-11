@@ -330,7 +330,9 @@ EventAnalytics::custom('downloads', 'metadata_downloaded', $dataset);
 - **Track after the operation succeeds.** A call is recorded as soon as the code reaches it,
   even if the request fails later. Record a failure as its own `server` event.
 - **Track each event in one place**: the endpoint, middleware, a verb or `custom()`. The same
-  action tracked in two places is counted twice.
+  action tracked in two places is counted twice. As a suggestion, keep your product to a few of
+  these approaches: it also makes it easier for maintainers to see which events are tracked
+  where.
 - **The causer** is the signed-in user by default (see
   [The causer](../SETUP/configuration.md#the-causer)), and the time is when the call runs.
 - **Only `track()` takes options** (`causer` and `created_at`), because its main callers, the
