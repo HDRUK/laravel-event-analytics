@@ -38,7 +38,15 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 - The six default schemas: `pages.viewed`, `clicks.clicked_referral_link` (destinations from
   `ReferralDestination`, replaceable by overriding `destinations()`), `clicks.clicked_internal_link`,
   `forms.submitted`, `searches.filtered`, and `EmptySchema`.
-- The hardened rule classes `Identifier`, `SafePath`, `SafeUrl` and `SafeText`, each exporting the
+- `DatabaseEventSettingsRepository`: per-event overrides of `enabled` and `track_causer` in a
+  `tracked_event_settings` table on the activity log's connection, with cached reads. Its
+  migration is published with `--tag=event-analytics-migrations`.
+- `EventSettings::enabledFor()` and `trackCauserFor()`: an event's effective values, the override
+  if there is one, otherwise the config's.
+- The gate (`global.driver`) and settings repository (`settings.driver`) are resolved from the
+  container, after the config is validated.
+- `PennantTrackingGate` treats a flag that is neither defined in code nor stored as an error on
+  every lookup, rather than as "off".- The hardened rule classes `Identifier`, `SafePath`, `SafeUrl` and `SafeText`, each exporting the
   pattern and maximum length it enforces as JSON Schema.
 - `DefaultInputSanitiser`: rejects invalid UTF-8, normalises to NFC, removes control, bidi and
   invisible characters, and trims; rejects any key that cleaning would change, and any value JSON

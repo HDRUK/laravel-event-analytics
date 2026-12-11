@@ -114,7 +114,15 @@ final class EventRegistry
     }
 
     /**
-     * @return list<string> the keys of the events whose patterns match, in no particular order
+     * The keys of the events whose patterns match a route name: exact names first, then
+     * wildcards, each in config order. A key repeats when more than one of its event's patterns
+     * match (an exact name and a wildcard, two wildcards, or the same name listed twice);
+     * forRouteName() returns each event once regardless.
+     *
+     * The keys come from the unvalidated route index, so forRouteName() validates the config
+     * before it uses them.
+     *
+     * @return list<string>
      */
     private function matchRoute(string $routeName): array
     {
@@ -127,7 +135,7 @@ final class EventRegistry
             }
         }
 
-        return array_values(array_unique($keys));
+        return $keys;
     }
 
     /**

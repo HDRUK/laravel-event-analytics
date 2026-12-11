@@ -149,6 +149,56 @@ These never block tracking and are reported only by `--validate`:
   `--validate`.
 - **A `config_version` mismatch**: see [Upgrading](upgrading.md).
 
+## Global switches and per-event settings
+
+Two classes named in the config decide whether an event is tracked. Each is resolved from the
+container on use, so it can take constructor dependencies, and a project can bind it. Class
+names go in the published config only, never in env.
+
+### The global switches: `global.driver`
+
+A `TrackingGate` gives the two global switches: event tracking, and attribution (whether the
+signed-in user is stored as the causer).
+
+- **`ConfigTrackingGate`** (the default) reads `global.tracking_enabled` and
+  `global.attribution_enabled`, which the stub takes from env.
+- **`PennantTrackingGate`** reads two Pennant flags in the null scope, named by
+  `global.pennant.tracking_flag` and `global.pennant.attribution_flag`. It needs
+  `laravel/pennant`. Seed both flags in your own way (a seeder that inserts missing flags, a
+  deployment step or a migration), or define them in code. A flag that is neither defined nor
+  stored is an error, not "off": the package stops tracking and reports it, and the routes
+  answer 404, until the flag exists. If your flag seeder deletes flags it doesn't know, add the
+  two names to its list.
+- **Your own class**, implementing `Hdruk\EventAnalytics\Contracts\TrackingGate`, for another
+  flag system.
+
+### Per-event overrides: `settings.driver`
+
+An `EventSettingsRepository` can override an event's `enabled` and `track_causer`. An override
+wins over the event's value in the config; with no override, the config's value applies.
+
+- **`ConfigEventSettingsRepository`** (the default) has no overrides, and is read-only.
+- **`DatabaseEventSettingsRepository`** stores overrides in a `tracked_event_settings` table.
+  Publish its migration and run it:
+
+  ```bash
+  php artisan vendor:publish --tag=event-analytics-migrations
+  php artisan migrate
+  ```
+
+  The table is created on the activity log's connection (`activitylog.database_connection`),
+  beside `activity_log`. Publishing again doesn't add a second copy of the migration. Reads are
+  cached in `settings.cache_store` (`null` for the default store) for `settings.cache_ttl`
+  seconds; `0` turns the cache off. Changing or removing an override clears that event's cached
+  read, on every server that shares the cache store. With a cache store each server keeps to
+  itself, such as `array` or `file` on several servers, the others see a change only once their
+  cache expires.
+- **Your own class**, implementing `Hdruk\EventAnalytics\Contracts\EventSettingsRepository`.
+  Make `set()` and `reset()` throw `LogicException` if it is read-only.
+
+If a driver throws (the database is down, or a Pennant flag is missing), nothing is written: the
+package fails closed and reports the error.
+
 ## Routes
 
 The routes are registered when the application boots, only if the config is published and every

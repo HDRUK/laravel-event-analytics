@@ -1,14 +1,17 @@
 {
     "$schema": "vendor/infection/infection/resources/schema.json",
-    // Mutation testing covers the input-hardening defences (the sanitiser and the rule classes),
-    // the export of interaction schemas, and config validation: the code that decides what input
-    // and what config are accepted, where line coverage alone missed real gaps.
+    // Mutation testing covers the code that makes decisions: the input-hardening defences (the
+    // sanitiser and the rule classes), the export of interaction schemas, config validation, the
+    // registry (which events a route tracks) and the default schemas (what each event stores).
+    // Line coverage alone missed real gaps in each. Declarations and wiring are left out.
     "source": {
         "directories": [
             "src/Security",
             "src/Rules",
             "src/Export",
-            "src/Config"
+            "src/Config",
+            "src/Registry",
+            "src/Schemas"
         ]
     },
     // No tmpDir: Infection then uses the system temp folder. A tmpDir inside the repository breaks
@@ -26,8 +29,58 @@
                 // An array key cast for a string parameter: without strict_types, PHP converts an
                 // integer key to the same string anyway.
                 "\\$this->inspectEvent\\(\\(string\\) \\$key, .*",
-                "\\$property = \\(string\\) \\$property;"
+                "\\$property = \\(string\\) \\$property;",
+                // The route index's event keys: an integer key is an invalid config, which throws
+                // before any key is compared. The cast gives the index its string type.
+                "\\$index\\['wildcards'\\]\\[\\] = \\[\\$pattern, \\(string\\) \\$key\\];",
+                "\\$index\\['exact'\\]\\[\\$pattern\\]\\[\\] = \\(string\\) \\$key;"
             ]
+        },
+        "IncrementInteger": {
+            "ignoreSourceCodeByRegex": [
+                // EventDefinition's split of a key the pattern has already checked: it narrows
+                // the parts' types, and can't fail.
+                "\\$parts = explode\\('\\.', \\$key, 2\\);",
+                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{"
+            ]
+        },
+        "DecrementInteger": {
+            "ignoreSourceCodeByRegex": [
+                // As for IncrementInteger: the type-narrowing check after the key pattern.
+                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{"
+            ]
+        },
+        "LogicalOr": {
+            // EventDefinition::fromConfig() narrows a validated key's type for the constructor,
+            // which checks the full format itself.
+            "ignore": ["Hdruk\\EventAnalytics\\Registry\\EventDefinition::fromConfig"],
+            "ignoreSourceCodeByRegex": [
+                // As for IncrementInteger: the type-narrowing check after the key pattern.
+                "if \\(count\\(\\$parts\\) !== 2 \\|\\| \\$parts\\[0\\] === '' \\|\\| \\$parts\\[1\\] === ''\\) \\{",
+                // EventRegistry::all() runs after validation, which guarantees string keys and
+                // array entries; the check narrows their types.
+                "if \\(! is_string\\(\\$key\\) \\|\\| ! is_array\\(\\$entry\\)\\) \\{"
+            ]
+        },
+        "UnwrapStrToLower": {
+            // As for LogicalOr: fromConfig()'s type-narrowing check.
+            "ignore": ["Hdruk\\EventAnalytics\\Registry\\EventDefinition::fromConfig"]
+        },
+        "Throw_": {
+            // As for LogicalOr: fromConfig()'s type-narrowing check.
+            "ignore": ["Hdruk\\EventAnalytics\\Registry\\EventDefinition::fromConfig"]
+        },
+        "AssignCoalesce": {
+            "ignoreSourceCodeByRegex": [
+                // The per-route-name result cache only saves repeating a lookup; the result is
+                // the same either way. (The route index's own cache is tested.)
+                "\\$keys = \\$this->routeMatches\\[\\$routeName\\] \\?\\?= \\$this->matchRoute\\(\\$routeName\\);"
+            ]
+        },
+        "PublicVisibility": {
+            // Schema::messages() is part of the documented Schema API that products override and
+            // may call; making it protected changes nothing inside the package.
+            "ignore": ["Hdruk\\EventAnalytics\\Schemas\\Schema::messages"]
         },
         "LessThan": {
             "ignoreSourceCodeByRegex": [
@@ -53,7 +106,10 @@
             "ignoreSourceCodeByRegex": [
                 // The placeholder schema for a Rule::enum that isn't backed: its problem already
                 // stops the export, so the placeholder is never output.
-                "return \\['type' => 'string'\\];"
+                "return \\['type' => 'string'\\];",
+                // The route index's starting shape: a missing 'exact' list reads as empty anyway.
+                // Kept so the index always has both keys, as its type says.
+                "\\$index = \\['exact' => \\[\\], 'wildcards' => \\[\\]\\];"
             ]
         }
     },

@@ -12,6 +12,7 @@ final class InternalLinkSchemaTest extends DefaultSchemaTestCase
     public static function invalidPayloads(): iterable
     {
         yield 'a //host destination' => [['destination_path' => '//evil.example.com', 'source_path' => self::PATH], 'destination_path'];
+        yield 'no destination path' => [['source_path' => self::PATH], 'destination_path'];
         yield 'no source path' => [['destination_path' => self::PATH], 'source_path'];
     }
 
