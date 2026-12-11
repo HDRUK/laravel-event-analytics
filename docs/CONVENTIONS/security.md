@@ -130,6 +130,11 @@ passes `causer` itself must check the user's choice first.
 
 **Reports and errors carry no values.** Tracking failures are reported with the event key, the
 status, the reason and the class of the exception, never its message (see
-[the error table](../ARCHITECTURE/overview.md#errors)). A schema's validation messages must not
+[the error table](../ARCHITECTURE/overview.md#errors)). A queued job that fails is stored in your
+`failed_jobs` table with that same exception, so its `exception` column holds no values.
+**Its `payload` column does**: the job holds the event's properties and the subject's and
+causer's IDs, as every queued job holds its data. Prune `failed_jobs` (for example with
+`queue:prune-failed`) on the same retention as `activity_log`, and keep the jobs table, or your
+queue's store, under the same access controls. A schema's validation messages must not
 include values either (see
 [Messages](adding-or-changing-events.md#messages)).

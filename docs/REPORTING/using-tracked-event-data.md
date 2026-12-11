@@ -67,6 +67,11 @@ before it is stored. Neither kind of event is an exact count of everything that 
   a content delivery network) doesn't run it, so a repeat request answered from a cache, such as a
   second visit to a list of datasets, isn't recorded.
 
+- **Some events are written a little later**, after the page or API response has been sent, or
+  by a background process. Their time is still when the event happened. If that later write
+  fails, it is retried where possible and the failure is reported to the product's developers,
+  but the event may be missing.
+
 Treat counts as indications of use rather than exact audit figures. When counts differ between
 products, or change suddenly over time with no change in the events, a difference in caching is
 one likely reason.
@@ -82,7 +87,7 @@ Each event is one row in the product's `activity_log` table:
 | `subject_type`, `subject_id` | The record the event is about, such as a dataset, if it has one |
 | `causer_type`, `causer_id` | The signed-in user who caused it, if user tracking is on for the event; otherwise empty |
 | `properties` | The event's properties, as JSON |
-| `created_at`, `updated_at` | When it happened, in the product's timezone |
+| `created_at`, `updated_at` | When it happened, in the product's timezone, even if the row was written later |
 | `batch_uuid` | Always empty for these events |
 
 Other rows in `activity_log` may come from the product's own logging: filter by `log_name` and

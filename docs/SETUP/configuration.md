@@ -206,9 +206,12 @@ package fails closed and reports the error.
   means on in the `local` and `testing` environments and off elsewhere. Strict mode throws for
   bad input (an unknown event, invalid properties, a verb's subject that doesn't fit) and for
   driver and write errors; see [the error table](../ARCHITECTURE/overview.md#errors).
-- **`write_mode`**: how rows are written, `WriteMode::Sync` (the default) during the call. An
-  event can set its own `write_mode`. Only `Sync` is available so far: `Defer` and `Queue` throw
-  a `LogicException`.
+- **`write_mode`**: when rows are written. `WriteMode::Sync` (the default) writes during the
+  call, `WriteMode::Defer` after the response is sent, and `WriteMode::Queue` from a queue job.
+  An event can set its own `write_mode`, which replaces the global one; there is no per-call
+  choice. See [Write modes](../ARCHITECTURE/overview.md#write-modes).
+- **`queue.connection`** and **`queue.name`**: where `Queue` mode dispatches its job; `null`
+  uses your app's default connection and that connection's default queue.
 - **`max_properties_bytes`**: the largest an event's properties may be, measured as the stored
   JSON. An event can set its own, which replaces the global value.
 

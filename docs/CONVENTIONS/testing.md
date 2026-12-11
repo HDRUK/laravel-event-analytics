@@ -46,7 +46,7 @@ Run them before writing the code and check that they fail for the right reason.
 | `composer test` | `tests/Unit` and `tests/Feature`, without the `performance` group |
 | `composer test:performance` | Only the `performance` group, with Xdebug off |
 | `composer test:coverage` | The suite with a coverage report in `build/coverage` |
-| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export`, `src/Config`, `src/Registry`, `src/Schemas`, `src/Tracking`, `src/Writing` and `src/Auth` |
+| `composer mutate` | Infection over `src/Security`, `src/Rules`, `src/Export`, `src/Config`, `src/Registry`, `src/Schemas`, `src/Tracking`, `src/Writing`, `src/Jobs` and `src/Auth` |
 
 ### The `performance` group
 
@@ -82,6 +82,7 @@ minimum covered MSI of 95%:
 - the tracker (`src/Tracking`), which decides in what order the switches and checks run, and
   how each failure ends;
 - the writer (`src/Writing`), which sets every column of a row;
+- the queue job (`src/Jobs`), which decides when a failed write is retried and when it is reported;
 - the default user resolver (`src/Auth`), which decides whose guard is read.
 
 Declarations and wiring (enums, contracts, exceptions, the facade and the service provider) are

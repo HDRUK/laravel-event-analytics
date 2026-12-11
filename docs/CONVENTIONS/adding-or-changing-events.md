@@ -137,7 +137,8 @@ it suits most calls, including observers and listeners. Injecting shows the depe
 constructor, which some teams prefer in services. `EventTracker` is `final`, so neither can be
 mocked: test what's written to `activity_log`.
 
-Each method returns a `TrackResult` (`Written`, `Skipped` or `Failed`, with a reason), and never
+Each method returns a `TrackResult` (`Written`; `Deferred` or `Queued` in those write modes;
+`Skipped` or `Failed`, with a reason), and never
 throws for bad input outside strict mode, so tracking can't break the request it runs in.
 
 | Method | For |

@@ -14,14 +14,18 @@ server code ──► EventTracker (facade: EventAnalytics)
                  │  5. properties valid?       the event's Schema (and a verb's subject)
                  │  6. causer?                 TrackingGate, EventSettingsRepository, ResolvesTrackingUser
                  │  7. write mode
-                 ▼
-               ActivityWriter ──► activity() ──► activity_log
+                 ├─ sync ─────────────────────────────────┐
+                 ├─ defer ─► after the response ──────────┤
+                 └─ queue ─► WriteTrackedEvent (a worker) ┤
+                                                          ▼
+                              ActivityWriter ──► activity() ──► activity_log
 ```
 
 | Component | Role |
 |---|---|
 | `Tracking\EventTracker` | The engine. A singleton, used through the `EventAnalytics` facade or injected. Every entry point runs the steps above, in that order. |
 | `Writing\ActivityWriter` | Writes one row through Spatie's `activity()` builder. The only code that touches Spatie. |
+| `Jobs\WriteTrackedEvent` | The `queue` write mode's job: writes a `PendingEvent`, retrying a failed write. |
 | `Registry\EventRegistry` | The events in the published config. See [Event registry](event-registry.md). |
 | `Contracts\TrackingGate` | The two global switches: tracking and attribution. |
 | `Contracts\EventSettingsRepository` | Per-event overrides of `enabled` and `track_causer`. |
@@ -31,7 +35,8 @@ server code ──► EventTracker (facade: EventAnalytics)
 ## Rules every path follows
 
 - **One insert path.** Every row is written by `ActivityWriter::write()`, and only
-  `EventTracker` calls it, after the switches and validation.
+  `EventTracker` (directly, after the response, or through its job) calls it, after the
+  switches and validation.
 - **The row is exactly what was validated.** The writer sets the subject and causer columns
   from the captured type and ID, without loading either model, so a model's `tapActivity()`
   hook never runs, and Spatie can't fill a description placeholder such as `:causer.name` from
@@ -48,6 +53,32 @@ server code ──► EventTracker (facade: EventAnalytics)
   singular log name, an underscore and the event (`pages.viewed` → `page_viewed`). No caller can
   set it. A configured description is an identifier too (lowercase letters, digits and `_`), so
   it can't hold a Spatie placeholder such as `:properties.path`, and is the same on every row.
+
+## Write modes
+
+Everything up to the write runs during the call, in every mode: the switches, validation and
+the causer, so the row holds what was true then. The mode only changes when the row is written,
+never whether it is or what it holds.
+
+| Mode | Written | Result |
+|---|---|---|
+| `sync` (default) | During the call | `Written`, with the row's `activityId` |
+| `defer` | After the response is sent, through Laravel's `defer()`, even for a 4xx or 5xx response; in a command or job, when it finishes | `Deferred` |
+| `queue` | By a queue worker, from a `WriteTrackedEvent` job dispatched during the call on `queue.connection` and `queue.name` | `Queued` |
+
+- **`defer` needs Laravel's `InvokeDeferredCallbacks` middleware**, which Laravel 11 and later
+  register by default.
+- **The job holds only scalars**: the `PendingEvent`, with the subject's and causer's type and
+  ID, and the time of the call. A subject deleted before the job runs is still written, and
+  the row's `created_at` is when the call was made, however long the job waited.
+- **The job tries three times**, waiting 5 seconds before the second attempt and 30 before the
+  third. A retry follows only a failed insert, so a duplicate row is unlikely but possible.
+- **Database transactions:** a `sync` row written inside a transaction that is rolled back is
+  removed with it. A `defer` row is written after the response, outside the transaction, so it
+  stays. A `queue` job stays dispatched, unless your queue stores jobs in the same database
+  connection, or the connection's `after_commit` is on: then the rollback removes the job too.
+  Track after the operation succeeds and outside the transaction, and every mode gives the same
+  rows.
 
 ## Switch precedence
 
@@ -82,7 +113,9 @@ an Eloquent model. The resolver isn't called when attribution is off for the eve
 | The properties fail the schema or the size limit | `Failed(invalid_properties)`, with `errors` | reported | throws `ValidationException` |
 | A verb's subject doesn't match its log name | `Failed(invalid_subject)` | reported | throws `ValidationException` on `subject` |
 | The gate, settings repository or user resolver throws | `Skipped(gate_error)` | reported; nothing written | throws `TrackingFailedException` |
-| The row can't be written | `Failed(write_error)` | reported | throws `TrackingFailedException` |
+| The row can't be written (`sync`), or the job can't be dispatched (`queue`) | `Failed(write_error)` | reported | throws `TrackingFailedException` |
+| A deferred write fails | — (the call returned `Deferred`) | reported | reported: the response has gone, so there is no caller to throw to |
+| A queued job's write fails | — (the call returned `Queued`) | retried; only the third failure is reported, once, and the job then fails with that same exception | the same |
 
 Strict mode is `strict` in the config; `null` means on in the `local` and `testing`
 environments and off elsewhere.
