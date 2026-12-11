@@ -111,6 +111,22 @@ final class QueuedWritesTest extends TrackingTestCase
         $this->assertSame(0, DB::table('jobs')->count());
     }
 
+    public function test_on_the_sync_connection_a_failed_write_is_reported_at_once_as_it_cant_be_retried(): void
+    {
+        // Laravel's sync connection runs the job inside the call, and a release there does
+        // nothing, so the job would otherwise end without a row or a report.
+        config(['queue.default' => 'sync']);
+        $this->publishWith(['write_mode' => WriteMode::Queue]);
+        Schema::drop('activity_log');
+
+        $result = $this->tracker()->track(self::EVENT, ['path' => self::SENTINEL_PATH]);
+
+        $this->assertSame(TrackStatus::Queued, $result->status);
+        Exceptions::assertReportedCount(1);
+        Exceptions::assertReported(fn (TrackingFailedException $e): bool => $e->getMessage() === 'Tracking "'.self::EVENT.'" ended Failed(write_error), caused by '.QueryException::class.'.'
+            && $e->getPrevious() === null);
+    }
+
     public function test_a_dispatch_error_fails_and_is_reported_without_values(): void
     {
         $this->publishWith(['strict' => false, 'write_mode' => WriteMode::Queue]);
