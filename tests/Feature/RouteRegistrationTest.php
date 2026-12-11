@@ -2,6 +2,7 @@
 
 namespace Hdruk\EventAnalytics\Tests\Feature;
 
+use Hdruk\EventAnalytics\Http\Middleware\EnsureTrackingEnabled;
 use Hdruk\EventAnalytics\Tests\TestCase;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
@@ -68,7 +69,7 @@ final class RouteRegistrationTest extends TestCase
         $this->assertNotNull($route);
         $this->assertSame('api/tracked_events', $route->uri());
         $this->assertSame(['POST'], $route->methods());
-        $this->assertSame(['api'], $route->middleware());
+        $this->assertSame([EnsureTrackingEnabled::class, 'api'], $route->middleware());
     }
 
     #[DefineEnvironment('publishWithBothRoutesEnabled')]
@@ -90,12 +91,12 @@ final class RouteRegistrationTest extends TestCase
         $store = $this->route(self::CUSTOM_STORE_NAME);
         $this->assertNotNull($store);
         $this->assertSame('tracking/events', $store->uri());
-        $this->assertSame(self::CUSTOM_STORE_MIDDLEWARE, $store->middleware());
+        $this->assertSame([EnsureTrackingEnabled::class, ...self::CUSTOM_STORE_MIDDLEWARE], $store->middleware());
 
         $schemas = $this->route(self::CUSTOM_SCHEMAS_NAME);
         $this->assertNotNull($schemas);
         $this->assertSame('tracking/events/schemas', $schemas->uri());
-        $this->assertSame(self::CUSTOM_SCHEMAS_MIDDLEWARE, $schemas->middleware());
+        $this->assertSame([EnsureTrackingEnabled::class, ...self::CUSTOM_SCHEMAS_MIDDLEWARE], $schemas->middleware());
     }
 
     #[DefineEnvironment('publishWithAnEmptyPrefix')]
@@ -138,7 +139,7 @@ final class RouteRegistrationTest extends TestCase
 
         $this->assertNotNull($route);
         $this->assertSame('tracking/tracked_events', $route->uri());
-        $this->assertSame(['api'], $route->middleware());
+        $this->assertSame([EnsureTrackingEnabled::class, 'api'], $route->middleware());
     }
 
     #[DefineEnvironment('publishWithAnInvalidNonRouteKey')]

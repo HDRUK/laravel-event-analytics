@@ -7,7 +7,7 @@ namespace Hdruk\EventAnalytics\Enums;
  */
 enum TrackReason: string
 {
-    /** Skipped: tracking is switched off globally, or `activitylog.enabled` is false. */
+    /** Skipped: tracking is switched off globally, or Spatie's logging is (by config or at runtime). */
     case DisabledGlobally = 'disabled_globally';
 
     /** Skipped: the tracking gate or the settings driver threw an error. */

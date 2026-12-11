@@ -24,7 +24,8 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
   key, and the first failure logs one error line. Values are never included in messages.
 - Missing config keys take the package defaults; unknown keys are ignored.
 - The tracked-events and schema routes, registered from the `http.routes` keys when the config
-  is published and those keys are valid. Both answer 404 until their endpoints are built.
+  is published and those keys are valid. The schema route answers 404 until its endpoint is
+  built.
 - The `TrackingGate`, `EventSettingsRepository`, `ResolvesTrackingUser`, `SanitisesInput` and
   `TrackableSubject` contracts, with `ConfigTrackingGate`, `PennantTrackingGate` and the
   read-only `ConfigEventSettingsRepository`.
@@ -83,3 +84,20 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 - A gate, settings repository or user resolver error skips the event as `Skipped(gate_error)`.
 - Config validation of an event's `description`: `null`, or 1 to 129 lowercase letters, digits
   or `_`, so it is the same on every row.
+- The tracked-events endpoint, `POST {prefix}/tracked_events`, for `interaction` events. It
+  checks the body's size (`http.max_body_bytes`, 413), resolves the user, applies the rate limit
+  (`http.rate_limit_per_minute`, per user or else per IP, 429), decodes the JSON
+  (`http.max_json_depth`), sanitises it with `http.sanitiser`, validates the body (`event`,
+  `subject` and `properties` only), then checks the event's `requires_auth` (401), subject (404)
+  and `ability` (403, or 404 for a subject), and tracks it with the resolved user as the causer.
+  It answers 201 for a written row and 202 for a deferred or queued one, and never 500 for a
+  caller's input.
+- `EnsureTrackingEnabled`, first on both routes: while tracking is off or the config is invalid,
+  they answer exactly as an undefined route would, before any other middleware runs.
+- A subject over HTTP: a request names a case of the `subjects` enum listed in the event's
+  `subject_types`, and the record's route key.
+- An unknown event, a `server` event and an event switched off for itself get the same 422.
+- `EventTracker::trackingEnabled()`, also on the facade: whether tracking is on for the whole
+  app. Spatie's logging switched off at runtime (`activity()->disableLogging()`) now counts as
+  tracking off, like `activitylog.enabled` false: calls are skipped quietly, not reported as
+  failed writes.

@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\ActivityLogStatus;
 use Throwable;
 
 use function Illuminate\Support\defer;
@@ -38,7 +39,8 @@ use function Illuminate\Support\defer;
  *
  * 1. The config must be published and valid, or InvalidConfigException is thrown whatever the
  *    switches say.
- * 2. The global switches: activitylog.enabled, then the tracking gate.
+ * 2. The global switches: Spatie's logging (activitylog.enabled, or disabled at runtime), then
+ *    the tracking gate.
  * 3. The event must be registered.
  * 4. The event's effective `enabled`, which reads the settings driver.
  * 5. The properties, then (verb methods only) the subject's class.
@@ -68,6 +70,26 @@ final class EventTracker
     ) {}
 
     /**
+     * Whether tracking is on for the whole app: Spatie's logging, then the tracking gate.
+     * Every tracking call checks it first, and the package's routes before they run.
+     *
+     * Spatie's logging is off when `activitylog.enabled` is false or `activity()->disableLogging()`
+     * was called; Spatie would refuse the write either way. Its status reads the config only when
+     * first resolved, so the config is checked too.
+     *
+     * @throws InvalidConfigException
+     * @throws Throwable when the gate's driver fails, for the caller to handle
+     */
+    public function trackingEnabled(): bool
+    {
+        $this->validator->ensureValid();
+
+        return config('activitylog.enabled') !== false
+            && ! $this->fromCurrentContainer(ActivityLogStatus::class)->disabled()
+            && $this->fromCurrentContainer(TrackingGate::class)->trackingEnabled();
+    }
+
+    /**
      * Tracks an event by its key.
      *
      * `causer` replaces the user the resolver finds (null: no causer); it is stored only if it is an
@@ -77,6 +99,8 @@ final class EventTracker
      * @param  array{causer?: Authenticatable|null, created_at?: CarbonImmutable|null}  $options
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function track(string $key, array $properties = [], ?Model $subject = null, array $options = []): TrackResult
     {
@@ -105,6 +129,8 @@ final class EventTracker
      * @param  array<array-key, mixed>  $properties
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function viewed(string $logName, ?Model $subject = null, array $properties = []): TrackResult
     {
@@ -115,6 +141,8 @@ final class EventTracker
      * @param  array<array-key, mixed>  $properties
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function created(string $logName, Model $subject, array $properties = []): TrackResult
     {
@@ -128,6 +156,8 @@ final class EventTracker
      * @param  array<array-key, mixed>  $after
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function updated(string $logName, Model $subject, array $before, array $after): TrackResult
     {
@@ -138,6 +168,8 @@ final class EventTracker
      * @param  array<array-key, mixed>  $properties
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function deleted(string $logName, Model $subject, array $properties = []): TrackResult
     {
@@ -148,6 +180,8 @@ final class EventTracker
      * @param  array<array-key, mixed>  $properties
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function restored(string $logName, Model $subject, array $properties = []): TrackResult
     {
@@ -160,6 +194,8 @@ final class EventTracker
      * @param  array<array-key, mixed>  $properties
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     public function custom(string $logName, string $event, ?Model $subject = null, array $properties = []): TrackResult
     {
@@ -171,6 +207,8 @@ final class EventTracker
      * @param  array{causer?: Authenticatable|null, created_at?: CarbonImmutable|null}  $options
      *
      * @throws InvalidConfigException
+     * @throws UnknownEventException|ValidationException in strict mode, for bad input
+     * @throws TrackingFailedException in strict mode, for a driver or write error
      */
     private function process(string $key, array $properties, ?Model $subject, array $options, bool $checkSubject): TrackResult
     {
@@ -265,14 +303,6 @@ final class EventTracker
     }
 
     /**
-     * Both global switches that turn tracking off: activitylog.enabled, then the tracking gate.
-     */
-    private function trackingEnabled(): bool
-    {
-        return config('activitylog.enabled') !== false && $this->fromCurrentContainer(TrackingGate::class)->trackingEnabled();
-    }
-
-    /**
      * The properties the event's schema validates, with its errors keyed as the result holds them.
      *
      * @param  array<array-key, mixed>  $properties
@@ -282,8 +312,7 @@ final class EventTracker
      */
     private function validProperties(EventDefinition $definition, array $properties): array
     {
-        $maxBytes = $definition->maxPropertiesBytes ?? ConfigDefaults::read('max_properties_bytes');
-        $maxBytes = is_int($maxBytes) ? max(1, $maxBytes) : 1;
+        $maxBytes = $definition->maxPropertiesBytes ?? ConfigDefaults::positiveInt('max_properties_bytes');
 
         try {
             return $this->fromCurrentContainer($definition->schema)->validate($properties, $maxBytes);
@@ -373,6 +402,8 @@ final class EventTracker
     /**
      * Bad input: thrown as it is in strict mode, otherwise reported (without its message, which
      * can hold input) and returned as Failed.
+     *
+     * @throws UnknownEventException|ValidationException in strict mode
      */
     private function invalidInput(string $key, TrackReason $reason, UnknownEventException|ValidationException $e): TrackResult
     {

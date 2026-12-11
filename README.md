@@ -41,7 +41,10 @@ tagged version constraint, never `dev-main`.
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
-- [Architecture overview](docs/ARCHITECTURE/overview.md): how an event becomes a row, switch precedence and error handling
+- [Architecture overview](docs/ARCHITECTURE/overview.md): how an event becomes a row, the HTTP endpoint, switch precedence and error handling
+- [Configuration](docs/SETUP/configuration.md)
+- [Adding or changing events](docs/CONVENTIONS/adding-or-changing-events.md)
+- [Security](docs/CONVENTIONS/security.md): input hardening, the endpoint's checks, rate limiting and personal data
 - [Testing conventions](docs/CONVENTIONS/testing.md)
 - [Using tracked event data](docs/REPORTING/using-tracked-event-data.md), for analysts and report builders
 

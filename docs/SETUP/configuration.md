@@ -231,11 +231,55 @@ call passes a `causer` option.
 
 A user is stored only if it is an Eloquent model; any other `Authenticatable` gives no causer.
 
+## The tracking endpoint
+
+These keys apply to `POST {prefix}/tracked_events` only. Why each check exists, and the order
+they run in, is in [Security](../CONVENTIONS/security.md#the-tracking-endpoint).
+
+- **`http.max_body_bytes`** (default 8,192): the largest request body, in bytes, checked from
+  `Content-Length` and from the body itself before the JSON is decoded. Larger bodies get 413.
+  Cap the body size at your web server too: your app's global middleware may decode the body
+  first.
+- **`http.max_json_depth`** (default 8): how deeply the JSON may nest. The body object is the
+  first level, so the default allows the body, `properties` and six more levels. Deeper JSON
+  gets 422.
+- **`http.rate_limit_per_minute`** (default 60): requests a minute per signed-in user, or per
+  client IP for anonymous requests. A front-end that sends events through its own server shares
+  one count for all its anonymous visitors: see
+  [the rate limit and the IP it sees](../CONVENTIONS/security.md#rate-limiting-and-the-ip-it-sees).
+- **`http.sanitiser`**: a class implementing `Hdruk\EventAnalytics\Contracts\SanitisesInput`,
+  replacing `DefaultInputSanitiser`. It can't be switched off. See
+  [replacing it](../CONVENTIONS/security.md#the-sanitiser).
+- **`http.routes.tracked_events.middleware`** (default `['api']`): your middleware for the route,
+  such as authentication. The package's `EnsureTrackingEnabled` always runs before it, so while
+  tracking is off, your middleware doesn't run and the route answers an undefined route's 404,
+  never a 401. The same applies to the schema route.
+
+An event's own keys decide who may send it over HTTP. All three are ignored for server calls and
+middleware:
+
+- **`subject_types`** (default `[]`): the cases of the `subjects` enum a request may name as the
+  subject, for example `[TrackingSubject::Dataset]`. A request names one as
+  `{"type": "dataset", "id": 123}`: the case's backing value, and the record's route key, an
+  integer or a string of at most 64 characters. With `[]`, a request that sends a subject
+  gets 422.
+- **`requires_auth`** (default `false`): with `true`, a request with no user gets 401.
+- **`ability`** (default `null`): a gate ability the user must pass, given the subject's record
+  if the request names one. A failure gets 404 when the request names a subject, the same as a
+  missing record, and 403 when it doesn't. For an anonymous request the gate is asked with no
+  user, which Laravel denies unless the ability's callback accepts a `null` user.
+
+Only `interaction` events are accepted. An unknown event, a `server` event, and an event
+switched off for this event only all get the same 422.
+
 ## Routes
 
 The routes are registered when the application boots, only if the config is published and every
 `http.routes.*` key is valid; other keys are not checked at boot. A disabled route
 (`enabled => false`) is not registered. The schema route is disabled by default.
+
+Both routes check that the config is valid and tracking is on before anything else. While it is
+invalid, or tracking is off, they answer exactly as an undefined route would.
 
 Removing a route's section doesn't disable it: its keys take their defaults. Set `enabled` to
 `false` instead. A missing key always means "use the default", so that a config published for an
