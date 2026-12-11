@@ -70,6 +70,9 @@ final class QueuedWritesTest extends TrackingTestCase
 
     public function test_failed_attempts_are_retried_after_5_then_30_seconds_and_not_reported(): void
     {
+        // Every backoff is measured on the test's clock, never the real one, which moves on
+        // between worker runs (by over a second on a slow run, such as mutation testing's).
+        $this->freezeSecond();
         $this->publishWith(['write_mode' => WriteMode::Queue]);
         $this->tracker()->track(self::EVENT, ['path' => self::PATH]);
         Schema::drop('activity_log');

@@ -10,10 +10,12 @@ use Hdruk\EventAnalytics\Contracts\TrackableSubject;
 use Hdruk\EventAnalytics\Enums\TrackReason;
 use Hdruk\EventAnalytics\Enums\TrackStatus;
 use Hdruk\EventAnalytics\Exceptions\TrackingFailedException;
+use Hdruk\EventAnalytics\Export\SchemaExporter;
 use Hdruk\EventAnalytics\Http\Concerns\HandlesTrackedEventRequests;
 use Hdruk\EventAnalytics\Http\Requests\TrackedEventRequest;
 use Hdruk\EventAnalytics\Http\UndefinedRoute;
 use Hdruk\EventAnalytics\Registry\EventDefinition;
+use Hdruk\EventAnalytics\Registry\EventRegistry;
 use Hdruk\EventAnalytics\Tracking\EventTracker;
 use Hdruk\EventAnalytics\Tracking\TrackResult;
 use Illuminate\Cache\RateLimiter;
@@ -47,9 +49,9 @@ use Throwable;
  * Each check hides what a later one would reveal: a 401 never says whether a record exists, and
  * a caller who may not send the event never sees the schema's messages. Every 404 is the host's
  * undefined-route response, and a tracking failure is reported, never a 500, in strict mode too.
- * Per-request objects (the resolver, sanitiser, limiter and gate) come from the current
- * container, as Laravel keeps a controller instance on its route, which under Octane outlives
- * the request.
+ * Per-request objects (the registry, exporter, resolver, sanitiser, limiter and gate) come from
+ * the current container, as Laravel keeps a controller instance on its route, which under Octane
+ * outlives the request.
  */
 final class TrackedEventController
 {
@@ -167,6 +169,24 @@ final class TrackedEventController
         $envelope = array_intersect_key($body, array_flip(TrackedEventRequest::KEYS));
 
         return array_replace($body, app(SanitisesInput::class)->sanitise($envelope));
+    }
+
+    /**
+     * The event, if it may be sent over HTTP: registered, and listed by the schema route (an
+     * interaction event that is enabled).
+     *
+     * @throws TrackingFailedException when the settings repository fails
+     */
+    private function findEventSendableOverHttp(mixed $key): ?EventDefinition
+    {
+        $registry = app(EventRegistry::class);
+        if (! is_string($key) || ! $registry->has($key)) {
+            return null;
+        }
+
+        $definition = $registry->get($key);
+
+        return app(SchemaExporter::class)->eventShouldBeExported($definition) ? $definition : null;
     }
 
     /**

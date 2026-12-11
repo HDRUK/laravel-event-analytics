@@ -254,6 +254,12 @@ they run in, is in [Security](../CONVENTIONS/security.md#the-tracking-endpoint).
   such as authentication. The package's `EnsureTrackingEnabled` always runs before it, so while
   tracking is off, your middleware doesn't run and the route answers an undefined route's 404,
   never a 401. The same applies to the schema route.
+- **`http.routes.schemas.token`** (default: `EVENT_ANALYTICS_SCHEMA_TOKEN` from env): the token
+  front-end servers send in the `X-Event-Analytics-Token` header. Unset or empty, the schema
+  route answers 404 to every request. See [the schema route](../CONVENTIONS/security.md#the-schema-route).
+- **`http.routes.schemas.middleware`** (default `['api']`): your middleware for the schema
+  route, such as an IP allow-list. It runs after `EnsureTrackingEnabled` and the token check, so
+  a caller without the token never reaches it.
 
 An event's own keys decide who may send it over HTTP. All three are ignored for server calls and
 middleware:

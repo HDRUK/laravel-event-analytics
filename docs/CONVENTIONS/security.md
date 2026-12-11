@@ -119,6 +119,7 @@ from the rule and from its exported pattern, including values at and over the ma
 | Stored XSS, dangerous URLs, paths to other sites, query strings, spreadsheet formulas | [The rule classes](#the-rule-classes), and escaping on output |
 | Probing which records exist | The [check order](#check-order) below |
 | Probing whether tracking is on | While tracking is off, both routes answer exactly as an undefined route would (below) |
+| Reading the schemas without the token | The schema route answers an undefined route's 404 to anyone without it ([the schema route](#the-schema-route)) |
 
 Malformed JSON is logged at `debug` level, with the reason only, never the body.
 
@@ -186,12 +187,32 @@ front-end sends events:
 If your app runs behind a proxy or load balancer, configure Laravel's trusted proxies, or every
 request will appear to come from the proxy.
 
+### The schema route
+
+The schema route is for front-end servers, never browsers. It is off by default.
+
+- **The token.** A request must send the value of `http.routes.schemas.token` in the
+  `X-Event-Analytics-Token` header. It is compared in constant time. A missing or wrong token
+  gets the same 404 as an undefined route, before your route middleware runs and before any
+  event is read.
+- **It fails closed.** With no token configured (unset or empty), every request gets the 404.
+- **The token is read from the config**, never from env at request time, so it keeps working
+  after `php artisan config:cache`. By default the config takes it from
+  `EVENT_ANALYTICS_SCHEMA_TOKEN`.
+- **No IP allow-list.** To limit which servers may call it, add your own middleware to
+  `http.routes.schemas.middleware`. It runs after the token check.
+- **No CORS headers.** The package sets none. Laravel's own CORS middleware adds them to every
+  path in `cors.paths` in `config/cors.php`, which by default includes `api/*`, and so the
+  schema route at its default prefix. Leave the schema route's path out of `cors.paths`.
+
 ### Your responsibilities as the host
 
 - **Cap the body size at the web server.** Your app's global middleware, such as Laravel's
   `TrimStrings` and `ConvertEmptyStringsToNull`, may decode the body before the package's size
   check runs.
 - **Keep `app.debug` off in production**, so the endpoint's 404 matches an undefined route's.
+- **Keep the schema token secret**, out of version control and out of any browser, and leave the
+  schema route out of `cors.paths`.
 
 ## For consumers of `activity_log`
 

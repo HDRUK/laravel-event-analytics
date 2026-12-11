@@ -6,6 +6,9 @@ follows.
 ## Components
 
 ```text
+GET tracked_events/schemas
+  └─ EnsureTrackingEnabled ─► VerifyServerToken ─► your route middleware ─► SchemaController
+                                                                     └─► SchemaExporter
 POST tracked_events
   └─ EnsureTrackingEnabled ─► your route middleware ─► TrackedEventController
        (off: the undefined-route 404)                     │ size, user, rate limit, envelope,
@@ -38,8 +41,11 @@ server code ──► EventTracker (facade: EventAnalytics)
 | `Schemas\Schema` | Each event's property rules. |
 | `Http\Middleware\EnsureTrackingEnabled` | First on both routes: answers an undefined route's 404 while tracking is off or the config is invalid. |
 | `Http\Controllers\TrackedEventController` | The tracked-events endpoint (`httpTrack()`). Runs the request checks, then `track()` with the user it resolved as the causer. See [the HTTP endpoint](#the-http-endpoint). |
-| `Http\Controllers\SchemaController` | The schema route (`exportedSchemas()`). |
-| `Http\Concerns\HandlesTrackedEventRequests` | What both controllers share: which events may be sent over HTTP, and reporting a tracking failure before answering an undefined route's 404. |
+| `Http\Middleware\VerifyServerToken` | Second on the schema route: answers an undefined route's 404 unless the request holds the configured token. |
+| `Http\Controllers\SchemaController` | The schema route (`exportedSchemas()`). See [the schema route](#the-schema-route). |
+| `Export\SchemaExporter` | The exported events and their version, for the schema route. Also decides which events may be sent over HTTP: exactly the ones it exports. |
+| `Export\RulesToJsonSchema` | Converts a schema's rules to JSON Schema, and lists the rules it can't. |
+| `Http\Concerns\HandlesTrackedEventRequests` | What both controllers share: reporting a tracking failure before answering an undefined route's 404. |
 | `Http\Requests\TrackedEventRequest` | The body's rules: `event`, `subject` and `properties`, and nothing else. A plain class, not a `FormRequest`, so nothing decodes the body before the size check. |
 | `Contracts\SanitisesInput` | Cleans untrusted strings before validation; `Security\DefaultInputSanitiser` by default (`http.sanitiser`). |
 
@@ -110,6 +116,41 @@ they run in that order, are in [Security](../CONVENTIONS/security.md#the-trackin
 A response never holds the activity ID, the reason a request was refused, or whether tracking
 is on. The 422 is the same in strict and non-strict mode, and an error that strict mode would
 throw from a server call gives the 404 instead. A request that ends in a 4xx stores nothing.
+
+## The schema route
+
+`GET {prefix}/tracked_events/schemas` is off by default (`http.routes.schemas.enabled`). It is
+for front-end servers, which fetch it at build or start time, or on a timer, and cache it. Only
+a request with the configured token gets past `VerifyServerToken`; see
+[Security](../CONVENTIONS/security.md#the-schema-route).
+
+It answers 200 with the `interaction` events that are enabled (the settings repository's
+override if there is one), in config order. These are exactly the events the endpoint accepts.
+
+```json
+{
+  "version": "<64 lowercase hex characters>",
+  "events": {
+    "pages.viewed": {
+      "log_name": "pages", "event": "viewed",
+      "requires_auth": false, "subject_types": [],
+      "properties": {"type": "object", "additionalProperties": false,
+                     "properties": {"path": {"type": "string", "maxLength": 2048, "pattern": "…"}},
+                     "required": ["path"]}
+    }
+  }
+}
+```
+
+- `subject_types` lists the backing values of the event's subject types.
+- `version` is the SHA-256 of `events` encoded without escaped slashes or unicode, as the body
+  is. It changes whenever an event is added, removed, switched on or off, or its schema
+  changes, so a client can compare it to tell when to refresh. `events` is always an object:
+  with no events it is `{}`, not a 404.
+- The package sets no cache or CORS headers of its own.
+
+Anything else gets an undefined route's 404: tracking off, the config invalid, a missing or
+wrong token, or the gate or settings repository throwing (reported).
 
 ## Switch precedence
 
