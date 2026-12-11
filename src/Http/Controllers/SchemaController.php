@@ -10,7 +10,8 @@ use Illuminate\Http\Request;
 
 /**
  * `GET {prefix}/tracked_events/schemas`: the exported events' schemas, for front-end servers.
- * EnsureTrackingEnabled and VerifyServerToken have run by the time it is reached.
+ * EnsureTrackingEnabled and VerifyServerToken have run by the time it is reached. The
+ * `event-analytics:export` command prints the same body.
  */
 final class SchemaController
 {

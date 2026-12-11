@@ -116,3 +116,15 @@ MAJOR release has an **Upgrading: breaking changes** section with migration step
 - `VerifyServerToken`, second on the schema route: a request without the configured token in
   `X-Event-Analytics-Token` gets an undefined route's 404, and with no token configured every
   request does.
+- The `event-analytics:list {--validate}`, `event-analytics:toggle {event} {--enable}
+  {--disable} {--causer=on|off} {--reset}` and `event-analytics:export {path?} {--pretty}`
+  commands. Each checks the config first with the validator tracking uses, without logging, and
+  none prints the schema token, connection details or config values. `list --validate` also
+  lists missing and unknown keys and a `config_version` mismatch; `list` prints the global
+  switches above the table, and each event's write mode with its source; `export` prints exactly the
+  schema route's body, and ignores the global tracking switch.
+- Stored properties are normalised after validation (`PropertyNormaliser`): a value under
+  `integer` or `boolean` is stored as that type (`"5"` as `5`, `"0"` as `false`), and an empty or
+  whitespace-only string is left out (removed from a list). Validation stays as lenient as
+  Laravel's; if normalising changes anything, the properties are validated again, so what is
+  stored always passes the schema.

@@ -1,0 +1,4 @@
+# For running the package's artisan commands locally with `vendor/bin/testbench`, without a host
+# application (see CONTRIBUTING.md). The test suite registers the provider itself.
+providers:
+  - Hdruk\EventAnalytics\EventAnalyticsServiceProvider

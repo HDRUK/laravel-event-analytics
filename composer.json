@@ -22,6 +22,7 @@
     },
     "require-dev": {
         "infection/infection": "^0.35",
+        "justinrainbow/json-schema": "^6.16",
         "larastan/larastan": "^3.0",
         "laravel/pennant": "^1.0",
         "laravel/pint": "^1.0",

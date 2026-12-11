@@ -7,6 +7,7 @@ use Hdruk\EventAnalytics\Gates\PennantTrackingGate;
 use Hdruk\EventAnalytics\Settings\DatabaseEventSettingsRepository;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Laravel\Pennant\PennantServiceProvider;
@@ -211,6 +212,15 @@ final class SchemaRouteTest extends EndpointTestCase
         $response->assertOk();
         $this->assertSame(['version', 'events'], array_keys($response->json()));
         $this->assertSame(self::STUB_EVENTS, $this->eventKeys($response));
+    }
+
+    public function test_the_export_command_prints_exactly_the_route_body(): void
+    {
+        $body = $this->fetchSchemas(self::TOKEN)->getContent();
+
+        Artisan::call('event-analytics:export');
+
+        $this->assertSame($body."\n", Artisan::output());
     }
 
     public function test_each_event_lists_its_names_auth_subject_types_and_json_schema(): void

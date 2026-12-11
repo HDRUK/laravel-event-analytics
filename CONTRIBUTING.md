@@ -18,7 +18,32 @@ This repository doesn't commit a `composer.lock`: the package is tested across a
 and Laravel versions, so dependencies are resolved fresh for each job.
 
 Tests use Orchestra Testbench with an in-memory SQLite database. Don't point the tests at any
-other database.
+other database. `phpunit.xml.dist` sets the database, cache, session and queue the tests rely on,
+so they don't depend on the Testbench skeleton's `.env` (see below).
+
+### Trying the commands locally
+
+This repository is a package, so it has no `artisan` file. Testbench's runner,
+`vendor/bin/testbench`, boots a skeleton Laravel application from `vendor/` and loads the
+package's service provider (listed in `testbench.yaml`), so the commands can be tried without
+installing the package in a product first:
+
+```bash
+vendor/bin/testbench vendor:publish --tag=event-analytics-config
+vendor/bin/testbench event-analytics:list --validate
+vendor/bin/testbench event-analytics:list
+vendor/bin/testbench event-analytics:export --pretty
+```
+
+- Where a message says `php artisan`, use `vendor/bin/testbench` instead.
+- The config is published into the skeleton under `vendor/`. Edit it there to try changes; a
+  `composer install` or `composer update` replaces the skeleton, so publish again afterwards.
+- On its first run, the runner creates the skeleton's `.env` from its `.env.example`. That is the
+  environment the runner uses, not the tests'. The tests also ignore a config published into the
+  skeleton: each one starts unpublished and publishes what it needs.
+- `list` and `export` need no database with the default settings driver. `toggle` needs a writable
+  settings repository (`DatabaseEventSettingsRepository`) and a database with its table: point
+  the skeleton at a local database of your own for that, never a shared or production one.
 
 ## Composer scripts
 

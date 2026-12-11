@@ -5,6 +5,9 @@ namespace Hdruk\EventAnalytics;
 use Hdruk\EventAnalytics\Auth\DefaultTrackingUserResolver;
 use Hdruk\EventAnalytics\Config\ConfigDefaults;
 use Hdruk\EventAnalytics\Config\ConfigValidator;
+use Hdruk\EventAnalytics\Console\Commands\ExportCommand;
+use Hdruk\EventAnalytics\Console\Commands\ListCommand;
+use Hdruk\EventAnalytics\Console\Commands\ToggleCommand;
 use Hdruk\EventAnalytics\Contracts\EventSettingsRepository;
 use Hdruk\EventAnalytics\Contracts\ResolvesTrackingUser;
 use Hdruk\EventAnalytics\Contracts\SanitisesInput;
@@ -57,6 +60,9 @@ final class EventAnalyticsServiceProvider extends ServiceProvider
             $this->publishesMigrations([
                 __DIR__.'/../database/migrations/create_tracked_event_settings_table.php.stub' => $this->settingsMigrationPath(),
             ], 'event-analytics-migrations');
+
+            // Registered whether or not the config is published: each command checks it first.
+            $this->commands([ListCommand::class, ToggleCommand::class, ExportCommand::class]);
         }
 
         $this->listenForUnknownPennantFlags();

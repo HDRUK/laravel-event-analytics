@@ -23,7 +23,8 @@ server code ──► EventTracker (facade: EventAnalytics)
                  │  2. tracking on?            Spatie's logging, TrackingGate
                  │  3. event registered?       EventRegistry
                  │  4. event enabled?          EventSettingsRepository
-                 │  5. properties valid?       the event's Schema (and a verb's subject)
+                 │  5. properties valid?       the event's Schema (and a verb's subject),
+                 │                             then PropertyNormaliser for storage
                  │  6. causer?                 TrackingGate, EventSettingsRepository, ResolvesTrackingUser
                  │  7. write mode              ActivityWriter::writeWithMode()
                  ├─ sync ─────────────────────────────────┐
@@ -42,12 +43,14 @@ server code ──► EventTracker (facade: EventAnalytics)
 | `Contracts\TrackingGate` | The two global switches: tracking and attribution. |
 | `Contracts\EventSettingsRepository` | Per-event overrides of `enabled` and `track_causer`. |
 | `Contracts\ResolvesTrackingUser` | Finds the user for a request; `Auth\DefaultTrackingUserResolver` reads the guard in `http.guard`. |
-| `Schemas\Schema` | Each event's property rules. |
+| `Schemas\Schema` | Each event's property rules. `validate()` checks the properties against them. |
+| `Schemas\PropertyNormaliser` | Stores each validated `integer` or `boolean` value as that type, and leaves out empty text, so every row of an event has the same shape. See [how properties are stored](../CONVENTIONS/adding-or-changing-events.md#how-properties-are-stored). |
 | `Http\Middleware\EnsureTrackingEnabled` | First on both routes: answers an undefined route's 404 while tracking is off or the config is invalid. |
 | `Http\Controllers\TrackedEventController` | The tracked-events endpoint (`httpTrack()`). Runs the request checks, then `track()` with the user it resolved as the causer. See [the HTTP endpoint](#the-http-endpoint). |
 | `Http\Middleware\VerifyServerToken` | Second on the schema route: answers an undefined route's 404 unless the request holds the configured token. |
 | `Http\Controllers\SchemaController` | The schema route (`exportedSchemas()`). See [the schema route](#the-schema-route). |
-| `Export\SchemaExporter` | The exported events and their version, for the schema route. Also decides which events may be sent over HTTP: exactly the ones it exports. |
+| `Export\SchemaExporter` | The exported events and their version, for the schema route and the `export` command. Also decides which events may be sent over HTTP: exactly the ones it exports. |
+| `Console\Commands\ListCommand`, `ToggleCommand`, `ExportCommand` | The `event-analytics:list`, `toggle` and `export` commands. Each checks the config first, through `Console\Concerns\ChecksConfig`. See [commands](../SETUP/commands.md). |
 | `Export\RulesToJsonSchema` | Converts a schema's rules to JSON Schema, and lists the rules it can't. |
 | `Http\Middleware\TrackEvent` | `track-event:{key}` or `track-event:{key},{key}`: tracks the listed events on a route, after the response. See [the middleware](#the-middleware). |
 | `Http\Middleware\TrackRegisteredRoutes` | Tracks the events whose `routes` match the route's name, after the response. |

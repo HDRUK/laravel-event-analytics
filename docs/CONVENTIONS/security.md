@@ -214,6 +214,15 @@ The schema route is for front-end servers, never browsers. It is off by default.
 - **Keep the schema token secret**, out of version control and out of any browser, and leave the
   schema route out of `cors.paths`.
 
+## The artisan commands
+
+The `event-analytics:*` commands (see [commands](../SETUP/commands.md)) aren't restricted to
+particular users or roles. Artisan runs from a server shell, where there is no signed-in user of
+the application to check, and anyone who can run it can already read `.env`, the config and the
+database, so a check would add nothing. The real controls are who has shell access, deployment
+users with only the access they need, and auditing shell access. The commands never print the
+schema token, connection details, config values or environment values.
+
 ## For consumers of `activity_log`
 
 Guidance for people who read, display or export tracked events, such as escaping values and
